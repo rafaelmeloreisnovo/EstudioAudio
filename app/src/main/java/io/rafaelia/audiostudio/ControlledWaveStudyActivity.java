@@ -199,15 +199,20 @@ public final class ControlledWaveStudyActivity extends Activity {
             if(track!=null){playedFrames=track.getPlaybackHeadPosition();if(playedFrames<stimulusFrames||outputRoute==null)trialEligible=false;releaseTrack();}
             during=values;phase=2;startPhase();return;
         }
-        boolean ok=recorder.stop()&&recorder.evidenceComplete();recorder=null;
+        boolean ok=recorder.stop()&&recorder.evidenceComplete();
+        if(ok)try{LiveWaveEvidence.verifyFiles(raw,recorder.evidenceFile());}catch(IOException|RuntimeException failure){ok=false;}
+        recorder=null;
+        for(Map<String,ControlledWaveStudy.Metric> v:java.util.Arrays.asList(pre,during,values)){
+            ControlledWaveStudy.Metric rms=v.get("audio.rms_fs");if(rms==null||!rms.valid())trialEligible=false;
+        }
         if(ok&&inputRoute!=null&&trialEligible){effects.addAll(ControlledWaveStudy.effects(plan[index],pre,during,values,inputRoute,outputRoute));completed++;}
-        save("trial-"+index+"-state.txt","capture_complete="+ok+"\ncomparability="+(ok&&inputRoute!=null&&trialEligible?"DESCRIPTIVE":"REJECTED")+"\ninput="+inputRoute+"\noutput="+outputRoute+"\nplay_command_ns="+playCommandNs+"\nplayed_frames="+playedFrames+"\nraw="+raw.getName()+"\nclaim_allowed=false\n");
+        save("trial-"+index+"-state.txt","capture_complete="+ok+"\npcm_readback="+(ok?"SHA256_AND_LENGTH_MATCH":"UNVERIFIED")+"\ncomparability="+(ok&&inputRoute!=null&&trialEligible?"DESCRIPTIVE":"REJECTED")+"\ninput="+inputRoute+"\noutput="+outputRoute+"\nplay_command_ns="+playCommandNs+"\nplayed_frames="+playedFrames+"\nraw="+raw.getName()+"\nclaim_allowed=false\n");
         index++;if(index==plan.length){finishStudy("COMPLETE");return;}phaseModel=null;
         status.setText("Intervalo de 2 s · preservação das tomadas; sem reprodução.");
         handler.postDelayed(()->{if(running)try{startTrial();handler.post(tick);}catch(Exception e){finishStudy("NEXT_TRIAL_FAILED");}},2000);
     }
     private void finishStudy(String reason){
-        running=false;handler.removeCallbacks(tick);phaseModel=null;releaseTrack();if(collector!=null)collector.stop();
+        running=false;handler.removeCallbacksAndMessages(null);phaseModel=null;releaseTrack();if(collector!=null)collector.stop();
         if(recorder!=null){recorder.stop();recorder=null;}
         if(folder!=null&&report==null)try{
             save("phase-ledger.csv",trialLedger.toString());save("study-state.txt","reason="+reason+"\ncomparable_trials="+completed+"\nclaim_allowed=false\n");
