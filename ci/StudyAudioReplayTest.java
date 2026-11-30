@@ -44,8 +44,17 @@ final class StudyAudioReplayTest {
             pre.put("x",new ControlledWaveStudy.Metric("x","FS",32,1));during.put("x",new ControlledWaveStudy.Metric("x","FS",32,group==ControlledWaveStudy.Group.QUIET?2:4+block));
             effects.addAll(ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(block,group),pre,during,pre,"mic",group==ControlledWaveStudy.Group.QUIET?null:"speaker"));
         }
+        String changed=original.replaceFirst("(?m)^# route_observation;sample=0;observed_ns=0;route=mic\\n",
+            "# route_observation;sample=0;observed_ns=0;route=other\n");
+        if(changed.equals(original))throw new AssertionError("route fixture");
+        Files.write(receipt.toPath(),changed.getBytes(StandardCharsets.UTF_8));rejected=false;
+        try{StudyAudioReplay.read(raw,receipt,starts,ends);}catch(IOException ex){rejected=true;}
+        if(!rejected)throw new AssertionError("route inconsistency accepted");
         String repeat=ControlledWaveStudy.repeatabilityCsv(effects);
         if(!repeat.contains("DURING-PRE_MINUS_QUIET,2,2.5,2.0,3.0,POSITIVE,DESCRIPTIVE_NOT_INFERENCE")||!repeat.contains("INSUFFICIENT_INDEPENDENT_BLOCKS"))throw new AssertionError("repeatability");
+        List<ControlledWaveStudy.Effect> different=new ArrayList<>();
+        for(ControlledWaveStudy.Effect e:effects)different.add(new ControlledWaveStudy.Effect(e.block,e.group,e.key,e.unit,e.phase,e.label,e.block==0?"mic":"other",e.output,e.value));
+        if(!ControlledWaveStudy.repeatabilityCsv(different).contains("BLOCK_ROUTE_MISMATCH"))throw new AssertionError("block route");
         System.out.println("STUDY_AUDIO_REPLAY_HOST=PASS_SCOPED");
     }
 }

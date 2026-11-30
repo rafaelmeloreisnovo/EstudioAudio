@@ -57,4 +57,4 @@ grep -Fq 'if(running)finishStudy("FOREGROUND_LEFT")' "$dir/ControlledWaveStudyAc
 # Closed-study replay of every PCM window, tampering, missing rows, empty phases and independent-block contrasts.
 javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyAudioReplay.java" ci/StudyAudioReplayTest.java
 java -cp "$tmp" io.rafaelia.audiostudio.StudyAudioReplayTest
-grep -Fq 'StudyAudioReplay.read(raw,receipt,phaseStarts,phaseEnds)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_REPLAY_NOT_WIRED'
+grep -Fq 'StudyAudioReplay.read(trialRaw,receipt,starts,ends)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_REPLAY_NOT_WIRED'

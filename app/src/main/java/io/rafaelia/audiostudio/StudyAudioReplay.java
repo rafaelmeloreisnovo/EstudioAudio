@@ -61,6 +61,7 @@ final class StudyAudioReplay {
         if(raw.length()>MAX_WINDOWS*(long)W*2||receipt.length()>512*1024L)throw new IOException("trial replay bound");
         LiveWaveEvidence.verifyFiles(raw,receipt);
         Result out=new Result();long coordinate=0,previous=-1,lastRouteSample=-1,lastRouteTime=-1;
+        String lastRoute=null;
         boolean terminal=false;short[] pcm=new short[W];byte[] bytes=new byte[W*2];double[] bands=new double[WaveLabCore.BANDS_HZ.length];
         try(BufferedReader rows=new BufferedReader(new InputStreamReader(new FileInputStream(receipt),StandardCharsets.UTF_8));
             DataInputStream samples=new DataInputStream(new BufferedInputStream(new FileInputStream(raw)))){
@@ -68,14 +69,17 @@ final class StudyAudioReplay {
                !"start_sample,end_sample,observed_ns,peak_fs,rms_fs,full_scale_samples,125Hz_dBFS,250Hz_dBFS,500Hz_dBFS,1000Hz_dBFS,2000Hz_dBFS,4000Hz_dBFS".equals(rows.readLine()))throw new IOException("schema mismatch");
             String line;while((line=rows.readLine())!=null){
                 if(terminal)throw new IOException("data after terminal");
-                if(line.startsWith("# stream_pcm_sha256=")){terminal=true;continue;}
+                if(line.startsWith("# stream_pcm_sha256=")){
+                    if(lastRoute==null||!line.contains(";route_last_observed="+lastRoute+";file_readback="))throw new IOException("terminal route mismatch");
+                    terminal=true;continue;
+                }
                 if(line.startsWith("# route_observation;")){
                     String[] f=line.split(";",4);
                     if(f.length!=4||!f[1].startsWith("sample=")||!f[2].startsWith("observed_ns=")||!f[3].startsWith("route="))throw new IOException("route marker");
                     long sc=Long.parseLong(f[1].substring(7)),ns=Long.parseLong(f[2].substring(12));
-                    if(sc<coordinate||sc>=coordinate+W||sc<lastRouteSample||ns<lastRouteTime||ns<previous)throw new IOException("route chronology");
+                    if((lastRouteSample<0&&sc!=0)||sc<coordinate||sc>=coordinate+W||sc<lastRouteSample||ns<0||ns<lastRouteTime||ns<previous)throw new IOException("route chronology");
                     lastRouteSample=sc;lastRouteTime=ns;
-                    String route=f[3].substring(6);
+                    String route=f[3].substring(6);if(route.isEmpty())throw new IOException("empty route");lastRoute=route;
                     if(route.startsWith("TOKEN_VAZIO")){if(out.route!=null)out.routeStable=false;}
                     else if(out.route==null)out.route=route;
                     else if(!out.route.equals(route))out.routeStable=false;
