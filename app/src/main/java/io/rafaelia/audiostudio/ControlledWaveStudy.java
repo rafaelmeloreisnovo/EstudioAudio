@@ -39,8 +39,9 @@ final class ControlledWaveStudy {
         return pcm;
     }
     static final class Metric {
-        final String key,unit; final long n; final double mean;
-        Metric(String k,String u,long n,double mean){key=k;unit=u;this.n=n;this.mean=mean;}
+        final String key,unit,label; final long n; final double mean;
+        Metric(String k,String u,long n,double mean){this(k,u,k,n,mean);}
+        Metric(String k,String u,String label,long n,double mean){key=k;unit=u;this.label=label;this.n=n;this.mean=mean;}
         boolean valid(){return n>=2&&Double.isFinite(mean);}
     }
     static final class Acc {
@@ -48,23 +49,23 @@ final class ControlledWaveStudy {
         void add(double x){if(!Double.isFinite(x))return;n++;mean+=(x-mean)/n;}
     }
     static final class Effect {
-        final int block;final Group group;final String key,unit,phase;final double value;
-        Effect(int block,Group group,String key,String unit,String phase,double value){
-            this.block=block;this.group=group;this.key=key;this.unit=unit;this.phase=phase;this.value=value;
+        final int block;final Group group;final String key,unit,phase,label,input,output;final double value;
+        Effect(int block,Group group,String key,String unit,String phase,String label,String input,String output,double value){
+            this.block=block;this.group=group;this.key=key;this.unit=unit;this.phase=phase;this.label=label;this.input=input;this.output=output;this.value=value;
         }
     }
-    static List<Effect> effects(Trial t,Map<String,Metric> pre,Map<String,Metric> during,Map<String,Metric> post){
+    static List<Effect> effects(Trial t,Map<String,Metric> pre,Map<String,Metric> during,Map<String,Metric> post,String input,String output){
         List<Effect> out=new ArrayList<>();for(Metric p:pre.values()){
             if(!p.valid())continue;
-            append(out,t,p,during.get(p.key),"DURING-PRE");append(out,t,p,post.get(p.key),"POST-PRE");
+            append(out,t,p,during.get(p.key),"DURING-PRE",input,output);append(out,t,p,post.get(p.key),"POST-PRE",input,output);
         }return out;
     }
-    private static void append(List<Effect> out,Trial t,Metric p,Metric q,String phase){
+    private static void append(List<Effect> out,Trial t,Metric p,Metric q,String phase,String input,String output){
         if(q!=null&&q.valid()&&p.unit.equals(q.unit)&&Double.isFinite(q.mean-p.mean))
-            out.add(new Effect(t.block,t.group,p.key,p.unit,phase,q.mean-p.mean));
+            out.add(new Effect(t.block,t.group,p.key,p.unit,phase,p.label,input,output,q.mean-p.mean));
     }
     static String csv(List<Effect> effects){
-        StringBuilder b=new StringBuilder("block,group,metric,unit,contrast,value,claim\n");
+        StringBuilder b=new StringBuilder("block,group,metric,unit,contrast,value,claim,label\n");
         for(Effect e:effects){row(b,e,e.phase,e.value);
             if(e.group!=Group.QUIET)contrast(b,e,effects,Group.QUIET);
             if(e.group!=Group.SHAM&&e.group!=Group.QUIET)contrast(b,e,effects,Group.SHAM);
@@ -72,15 +73,21 @@ final class ControlledWaveStudy {
         return b.toString();
     }
     private static void contrast(StringBuilder b,Effect e,List<Effect> all,Group control){
-        for(Effect c:all)if(c.block==e.block&&c.group==control&&c.key.equals(e.key)&&c.unit.equals(e.unit)&&c.phase.equals(e.phase)){
+        for(Effect c:all)if(c.block==e.block&&c.group==control&&c.key.equals(e.key)&&c.unit.equals(e.unit)&&c.phase.equals(e.phase)&&java.util.Objects.equals(c.input,e.input)&&
+                (control==Group.QUIET||java.util.Objects.equals(c.output,e.output))){
             double delta=e.value-c.value;if(Double.isFinite(delta))row(b,e,e.phase+"_MINUS_"+control,delta);return;
         }
         b.append(e.block).append(',').append(e.group).append(',').append(e.key).append(',').append(e.unit).append(',')
-            .append(e.phase).append("_MINUS_").append(control).append(",TOKEN_VAZIO,CONTROL_NOT_COMPARABLE\n");
+            .append(e.phase).append("_MINUS_").append(control).append(",TOKEN_VAZIO,CONTROL_NOT_COMPARABLE,").append(csvLabel(e.label)).append('\n');
     }
     private static void row(StringBuilder b,Effect e,String contrast,double value){
         b.append(e.block).append(',').append(e.group).append(',').append(e.key).append(',').append(e.unit).append(',')
-            .append(contrast).append(',').append(value).append(",DESCRIPTIVE_ONLY\n");
+            .append(contrast).append(',').append(value).append(",DESCRIPTIVE_ONLY,").append(csvLabel(e.label)).append('\n');
+    }
+    private static String csvLabel(String label){
+        String clean=label.replace('\n',' ').replace('\r',' ');
+        if(!clean.isEmpty()&&"=+-@\t".indexOf(clean.charAt(0))>=0)clean="'"+clean;
+        return "\""+clean.replace("\"","\"\"")+"\"";
     }
     static Map<String,Metric> audioMetrics(Map<String,Acc> source){
         Map<String,Metric> out=new LinkedHashMap<>();for(Map.Entry<String,Acc> e:source.entrySet()){

@@ -200,8 +200,8 @@ public final class InstrumentSurveyModel {
 
     /** Numeric phase summaries with exact item/sector identity; no categorical averages. */
     static final class StudyMetric {
-        final String key,unit;final long n;final double mean;
-        StudyMetric(String key,String unit,long n,double mean){this.key=key;this.unit=unit;this.n=n;this.mean=mean;}
+        final String key,unit,label;final long n;final double mean;
+        StudyMetric(String key,String unit,String label,long n,double mean){this.key=key;this.unit=unit;this.label=label;this.n=n;this.mean=mean;}
     }
     synchronized java.util.List<StudyMetric> studyMetrics() {
         java.util.List<StudyMetric> out=new java.util.ArrayList<>();
@@ -210,7 +210,7 @@ public final class InstrumentSurveyModel {
             for(int k=0;k<SECTORS;k++){
                 Summary v=entry.sectors[k];if(v.accepted==0)continue;
                 String key=entry.item.id+"@sector"+(k-1);
-                out.add(new StudyMetric(key,entry.item.unit,v.accepted,v.mean));
+                out.add(new StudyMetric(key,entry.item.unit,entry.item.group+" / "+entry.item.label,v.accepted,v.mean));
             }
         }
         return out;

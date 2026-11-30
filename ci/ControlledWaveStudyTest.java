@@ -14,11 +14,14 @@ final class ControlledWaveStudyTest{
         for(short s:tone)max=Math.max(max,Math.abs((int)s));if(max!=512||tone[0]!=0||tone[tone.length-1]!=0)throw new AssertionError("tone");
         Map<String,ControlledWaveStudy.Metric> p=new HashMap<>(),d=new HashMap<>(),q=new HashMap<>();
         p.put("a",new ControlledWaveStudy.Metric("a","FS",4,1));d.put("a",new ControlledWaveStudy.Metric("a","FS",3,3));q.put("a",new ControlledWaveStudy.Metric("a","FS",1,8));
-        List<ControlledWaveStudy.Effect> e=ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.HZ1000),p,d,q);
+        List<ControlledWaveStudy.Effect> e=ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.HZ1000),p,d,q,"mic","speaker");
         if(e.size()!=1||e.get(0).value!=2)throw new AssertionError("phase");
         if(!ControlledWaveStudy.csv(e).contains("CONTROL_NOT_COMPARABLE"))throw new AssertionError("missing control");
-        d.put("a",new ControlledWaveStudy.Metric("a","FS",3,2));e.addAll(ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.QUIET),p,d,q));
+        d.put("a",new ControlledWaveStudy.Metric("a","FS",3,2));e.addAll(ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.QUIET),p,d,q,"mic",null));
         if(!ControlledWaveStudy.csv(e).contains("DURING-PRE_MINUS_QUIET,1.0,DESCRIPTIVE_ONLY"))throw new AssertionError("contrast");
+        List<ControlledWaveStudy.Effect> wrong=ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.QUIET),p,d,q,"other",null);
+        wrong.addAll(ControlledWaveStudy.effects(new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.HZ250),p,d,q,"mic","speaker"));
+        if(!ControlledWaveStudy.csv(wrong).contains("DURING-PRE_MINUS_QUIET,TOKEN_VAZIO,CONTROL_NOT_COMPARABLE"))throw new AssertionError("route mismatch");
         System.out.println("CONTROLLED_WAVE_HOST=PASS_SCOPED");
     }
 }
