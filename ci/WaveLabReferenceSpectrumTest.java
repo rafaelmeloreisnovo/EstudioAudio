@@ -96,9 +96,34 @@ public final class WaveLabReferenceSpectrumTest {
         check(WaveLabWelchCore.analyze(pcm,100)==null,"short rejected");
         check(WaveLabWelchCore.analyze(null,n)==null,"null rejected");
     }
+    private static void generatedTests() throws Exception {
+        for(WaveLabReferencePcm.Stimulus family:WaveLabReferencePcm.Stimulus.values()){
+            byte[] bytes=WaveLabReferencePcm.generate(family,3,633,2048);
+            check(Arrays.equals(bytes,WaveLabReferencePcm.generate(family,3,633,2048)),"deterministic "+family);
+            WaveLabReferencePcm.Parsed p=WaveLabReferencePcm.parse(bytes);
+            int peak=0;
+            for(int i=0;i<p.pcm.length;i++)peak=Math.max(peak,Math.abs((int)p.pcm[i]));
+            check(peak>0 && peak<=2048,"bounded peak "+family);
+            check(p.pcm[0]==0 && p.pcm[p.pcm.length-1]==0,"silent edges "+family);
+            check(p.pcm[4799]==0 && p.pcm[p.pcm.length-4800]==0,"100ms silence");
+        }
+        check(!Arrays.equals(WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,1,2048),
+            WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,2,2048)),"seed changes bytes");
+        try { WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,0,2048); throw new AssertionError("zero seed"); }
+        catch(IllegalArgumentException expected){ assertions++; }
+        try { WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,1,4097); throw new AssertionError("peak"); }
+        catch(IllegalArgumentException expected){ assertions++; }
+        WaveLabWelchCore.Result x=new WaveLabWelchCore.Result(new double[]{100,200},new double[]{1,0},1);
+        WaveLabWelchCore.Result y=new WaveLabWelchCore.Result(new double[]{100,200},new double[]{4,2},1);
+        double[] ratio=WaveLabWelchCore.bandPowerRatioDb(x,y);
+        check(Math.abs(ratio[0]-6.020599913)<1e-8,"power ratio");
+        check(Double.isNaN(ratio[1]),"no source power no ratio");
+    }
+
     public static void main(String[] args) throws Exception {
         wavTests();
         spectrumTests();
+        generatedTests();
         System.out.println("WAVELAB_REFERENCE_SPECTRUM_HOST_PASS_SCOPED assertions="+assertions);
         System.out.println("WAVELAB_ANDROID_PLAYBACK_CAPTURE=NOT_RUN");
         System.out.println("WAVELAB_ABSOLUTE_SPL=TOKEN_VAZIO");

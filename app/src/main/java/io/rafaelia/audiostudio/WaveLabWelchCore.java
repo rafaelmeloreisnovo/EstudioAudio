@@ -31,6 +31,21 @@ final class WaveLabWelchCore {
             windowCount = windows;
         }
     }
+    /** Whole-record band-power comparison: differing capture/lead/tail windows prohibit transfer claims. */
+    static double[] bandPowerRatioDb(Result source,Result capture) {
+        if(source==null || capture==null || source.bandPowers.length!=capture.bandPowers.length)
+            throw new IllegalArgumentException("SPECTRUM_CONTEXT");
+        double[] out=new double[source.bandPowers.length];
+        for(int i=0;i<out.length;i++){
+            if(source.frequenciesHz[i]!=capture.frequenciesHz[i])
+                throw new IllegalArgumentException("SPECTRUM_GRID");
+            double x=source.bandPowers[i],y=capture.bandPowers[i];
+            out[i]=Double.isFinite(x)&&Double.isFinite(y)&&x>0&&y>0?
+                    10*(Math.log10(y)-Math.log10(x)):Double.NaN;
+        }
+        return out;
+    }
+
     private static void fft(double[] re, double[] im) {
         final int n = re.length;
         int j = 0;
