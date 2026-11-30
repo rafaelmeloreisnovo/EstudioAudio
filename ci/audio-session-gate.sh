@@ -38,3 +38,11 @@ java -cp "$tmp" io.rafaelia.audiostudio.AudioProcessingGateSmoke
 echo 'AUDIO_SESSION_ANDROID_WIRING=PASS_SOURCE_CONTRACT'
 echo 'AUDIO_SESSION_PROVIDER_NATIVE_RECEIPT=NOT_RUN'
 echo 'AUDIO_SESSION_GATE=PASS_EXECUTED_SCOPE'
+
+# Same PCM instrumentation: hosted deterministic window/stream digest checks.
+dir='app/src/main/java/io/rafaelia/audiostudio'
+javac -encoding UTF-8 -Xlint:all -Werror -d "$tmp" "$dir/LowSha256.java" "$dir/WaveLabCore.java" "$dir/LiveWaveEvidence.java" ci/LiveWaveEvidenceTest.java
+java -cp "$tmp" io.rafaelia.audiostudio.LiveWaveEvidenceTest
+grep -Fq 'observer.accept(samples,bytes,n,now)' "$engine" || fail 'LIVE_WAVE_NOT_SAME_PCM'
+grep -Fq 'buildLiveStudio(box);' "$main" || fail 'LIVE_SELECTOR_NOT_PRIMARY'
+grep -Fq 'getActiveMicrophones()' "$dir/AudioRouteInventory.java" || fail 'ACTUAL_MIC_REPORT_MISSING'

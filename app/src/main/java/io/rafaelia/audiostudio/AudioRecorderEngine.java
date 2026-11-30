@@ -9,6 +9,11 @@ package io.rafaelia.audiostudio;
 
 import android.content.Context;
 import android.media.AudioFormat;
+import android.media.AudioDeviceInfo;
+import android.os.SystemClock;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -58,6 +63,17 @@ final class AudioRecorderEngine {
     private final short[] latest = new short[512];
     private volatile int latestCount;
     private String sourceName = "NOT_STARTED";
+    private AudioDeviceInfo preferredInput;
+    private volatile String activeRoute = "TOKEN_VAZIO_NOT_STARTED";
+    private volatile String instrumentation = "NOT_RUN";
+    private volatile LiveWaveEvidence waveEvidence;
+    private volatile boolean waveComplete;
+    void setPreferredInput(AudioDeviceInfo device){preferredInput=device;}
+    String activeRoute(){return activeRoute;}
+    String instrumentationState(){return instrumentation;}
+    LiveWaveEvidence.Frame waveFrame(){LiveWaveEvidence e=waveEvidence;return e==null?null:e.latest();}
+    File evidenceFile(){return new File(output.getParentFile(),output.getName()+".wavelab.csv");}
+    boolean evidenceComplete(){return waveComplete;}
 
     AudioRecorderEngine(Context context, File output) {
         this.context = context.getApplicationContext();
@@ -80,7 +96,7 @@ final class AudioRecorderEngine {
         return new CaptureStats(peak, rms, count, clipped, sourceName);
     }
 
-    int copyLatest(short[] out) {
+    synchronized int copyLatest(short[] out) {
         if (out == null) return 0;
         int count = latestCount;
         if (count > out.length) count = out.length;
@@ -133,6 +149,9 @@ final class AudioRecorderEngine {
             throw new IOException("AudioRecord nao inicializado");
         }
 
+        if(preferredInput!=null && !recorder.setPreferredDevice(preferredInput)) {
+            recorder.release();recorder=null;throw new IOException("Entrada selecionada indisponível; selecione Automático");
+        }
         disablePlatformPreprocessors(recorder.getAudioSessionId());
 
         peak = 0;
@@ -181,7 +200,17 @@ final class AudioRecorderEngine {
         short[] samples = new short[bufferBytes / 2];
         byte[] bytes = new byte[bufferBytes];
 
-        try (FileOutputStream out = new FileOutputStream(output, false)) {
+        BufferedWriter receipt=null;
+        LiveWaveEvidence observer=null;
+        try {
+            try {
+                if(!evidenceFile().createNewFile())throw new IOException("instrumentation exists");
+                receipt=new BufferedWriter(new OutputStreamWriter(new FileOutputStream(evidenceFile()),StandardCharsets.UTF_8));
+                observer=new LiveWaveEvidence(receipt);waveEvidence=observer;instrumentation="OBSERVING_SAME_PCM";
+            }catch(IOException|RuntimeException e){instrumentation="TOKEN_VAZIO_INSTRUMENTATION_IO";}
+            long nextRouteNs=0;
+            String lastReceiptRoute=null;
+            try (FileOutputStream out = new FileOutputStream(output, false)) {
             while (running) {
                 int n = recorder.read(samples, 0, samples.length,
                         AudioRecord.READ_BLOCKING);
@@ -200,7 +229,7 @@ final class AudioRecorderEngine {
                     short s = samples[i];
                     int a = s == Short.MIN_VALUE ? 32768 : Math.abs((int) s);
                     if (a > localPeak) localPeak = a;
-                    if (a >= 32767) ++localClipped;
+                    if (s == Short.MIN_VALUE || s == Short.MAX_VALUE) ++localClipped;
                     localEnergy += ((long) s * (long) s) >> 8;
 
                     bytes[j++] = (byte) (s & 0xff);
@@ -214,15 +243,33 @@ final class AudioRecorderEngine {
 
                 int copy = n < latest.length ? n : latest.length;
                 int start = n - copy;
-                for (int i = 0; i < copy; ++i) latest[i] = samples[start + i];
-                latestCount = copy;
-
+                synchronized(this){
+                    for (int i = 0; i < copy; ++i) latest[i] = samples[start + i];
+                    latestCount = copy;
+                }
                 out.write(bytes, 0, n * 2);
+                long now=SystemClock.elapsedRealtimeNanos();
+                if(now>=nextRouteNs){
+                    try{activeRoute=AudioRouteInventory.active(recorder);}catch(RuntimeException e){activeRoute="TOKEN_VAZIO_ROUTE_QUERY";}
+                    nextRouteNs=now+1_000_000_000L;
+                }
+                if(observer!=null)try{
+                    if(!activeRoute.equals(lastReceiptRoute)){observer.noteRoute(sampleCount-n,now,activeRoute);lastReceiptRoute=activeRoute;}
+                    observer.accept(samples,bytes,n,now);
+                }
+                    catch(IOException|RuntimeException e){observer=null;instrumentation="TOKEN_VAZIO_INSTRUMENTATION_IO";}
             }
             out.flush();
+            }
+            if(observer!=null && !captureFailed && sampleCount>0){
+                try{observer.finish(activeRoute);instrumentation="STREAM_RECEIPT_WRITTEN";waveComplete=true;}
+                catch(IOException|RuntimeException e){instrumentation="TOKEN_VAZIO_RECEIPT_FINISH";waveComplete=false;}
+            }
         } catch (IOException | RuntimeException error) {
             captureFailed = true;
             running = false;
+        } finally {
+            if(receipt!=null)try{receipt.close();}catch(IOException e){waveComplete=false;instrumentation="TOKEN_VAZIO_RECEIPT_CLOSE";}
         }
     }
 

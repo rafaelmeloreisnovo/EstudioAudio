@@ -301,7 +301,7 @@ final class StudioWorkspaceView extends View {
         drawCard(canvas, dashSignal, "SIGNAL", true);
         drawBigMetric(canvas, peakPct + "%", "PEAK FS", x1 + dp(10), y1 + dp(48));
         drawSmallMetric(canvas, "RMS", rmsPct + "%", x1 + dp(10), y1 + dp(77));
-        drawSmallMetric(canvas, "CLIP", Long.toString(clipped), x1 + cardW * 0.54f, y1 + dp(77));
+        drawSmallMetric(canvas, "RAIL PCM", Long.toString(clipped), x1 + cardW * 0.54f, y1 + dp(77));
 
         dashInput.set(x2, y1, x2 + cardW, y1 + cardH);
         drawCard(canvas, dashInput, "INPUT", true);

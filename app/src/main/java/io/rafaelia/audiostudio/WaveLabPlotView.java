@@ -15,7 +15,10 @@ final class WaveLabPlotView extends View {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final double[] binsDb = new double[WaveLabCore.BANDS_HZ.length];
     private float yaw = Float.NaN;
-    private float ax, ay, az;
+    private float ax=Float.NaN, ay=Float.NaN, az=Float.NaN;
+    private boolean spectralOnly;
+    void setSpectralOnly(){spectralOnly=true;invalidate();}
+    void clearSpectrum(){java.util.Arrays.fill(binsDb,Double.NaN);invalidate();}
 
     WaveLabPlotView(Context context) {
         super(context);
@@ -42,7 +45,7 @@ final class WaveLabPlotView extends View {
         pen.setStrokeWidth(2f);
         canvas.drawText("PCM / RELATIVE SPECTRAL BINS", 12, 35, pen);
         final float top = 57f;
-        final float baseline = h * 0.48f;
+        final float baseline = h * (spectralOnly ? 0.75f : 0.48f);
         final float width = (w - 24f) / binsDb.length;
         for (int i = 0; i < binsDb.length; ++i) {
             double db = binsDb[i];
@@ -59,6 +62,7 @@ final class WaveLabPlotView extends View {
             canvas.drawText(String.valueOf(WaveLabCore.BANDS_HZ[i]), x + 3f,
                     baseline + 25f, pen);
         }
+        if(spectralOnly){pen.setTextSize(20f);pen.setColor(Color.rgb(203,218,231));canvas.drawText("6 bandas Goertzel · dBFS relativos · não SPL",12,h-12,pen);return;}
         pen.setColor(Color.rgb(215, 232, 242));
         pen.setTextSize(26f);
         canvas.drawText("DEVICE POSE / NOT SOUND DIRECTION", 12, baseline + 62f, pen);
