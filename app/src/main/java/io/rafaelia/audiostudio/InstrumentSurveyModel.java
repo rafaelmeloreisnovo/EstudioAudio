@@ -10,7 +10,7 @@ package io.rafaelia.audiostudio;
  * Neither low variance nor sample count proves calibration or physical stability.
  */
 public final class InstrumentSurveyModel {
-    public static final int MAX_ITEMS = 128;
+    public static final int MAX_ITEMS = 160; // bounded: existing inventory plus power context
     private static final int SECTORS = 9; // unknown (-1), then eight yaw sectors
 
     public static final class Item {
@@ -243,6 +243,44 @@ public final class InstrumentSurveyModel {
                         .append(identity ? "IDENTITY_NOT_NUMERIC_STABILITY" : s.accepted < config.minSamples
                                 ? "INSUFFICIENT_SAMPLES" : "DESCRIPTIVE_ONLY_NOT_CALIBRATION")
                         .append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /** Retained, consecutive accepted source samples only. No interpolation, no RF carrier claim. */
+    public synchronized String exportTemporalCsv(boolean includeSensitive) {
+        StringBuilder out = new StringBuilder("schema,item,unit,pose_sector,previous_source_ns,source_ns,dt_ns,delta,rate_per_s,state\n");
+        Row[] previous = new Row[itemCount];
+        for (int i = 1; i <= chunks.length; ++i) {
+            int index = (current + i) % chunks.length;
+            for (int j = 0; j < counts[index]; ++j) {
+                Row row = chunks[index][j];
+                String id = row.item.id;
+                if (!includeSensitive && sensitive(id)) continue;
+                // Scalar component deltas only; no geographic, quaternion, category or synthetic mixing.
+                if (!(id.startsWith("sensor.") || id.equals("wifi.rssi") || id.equals("cell.dbm")
+                        || id.equals("gnss.mean_cn0")) || categorical(row.item)
+                        || row.item.unit.equals("1")) continue;
+                int k = 0;
+                while (k < itemCount && items[k].item != row.item) ++k;
+                if (k == itemCount) throw new IllegalStateException("unregistered_row");
+                if ("DUPLICATE_SOURCE".equals(row.quality)) continue;
+                if (!row.quality.startsWith("ACCEPTED")) { previous[k] = null; continue; }
+                Row prior = previous[k];
+                previous[k] = row;
+                if (prior == null || row.sector != prior.sector) continue;
+                long dt = row.sourceNs - prior.sourceNs;
+                if (dt <= 0 || dt > config.windowMs * 1000000L) continue;
+                double delta = row.value - prior.value;
+                double rate = delta / (dt / 1000000000.0);
+                if (!Double.isFinite(delta) || !Double.isFinite(rate)) continue;
+                out.append("rafaelia.instrument-temporal/v1,");
+                csv(out, id); out.append(','); csv(out, row.item.unit);
+                out.append(',').append(row.sector).append(',').append(prior.sourceNs)
+                        .append(',').append(row.sourceNs).append(',').append(dt)
+                        .append(',').append(number(delta)).append(',').append(number(rate))
+                        .append(",DESCRIPTIVE_DELTA_NOT_CARRIER\n");
             }
         }
         return out.toString();

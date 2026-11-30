@@ -295,6 +295,7 @@ public final class InstrumentSurveyActivity extends Activity {
                     zip.add("01_configuration.csv", frozen.configurationCsv().getBytes(StandardCharsets.UTF_8));
                     zip.add("10_samples.csv", frozen.exportCsv(include).getBytes(StandardCharsets.UTF_8));
                     zip.add("20_learning.csv", frozen.exportSummaryCsv(include).getBytes(StandardCharsets.UTF_8));
+                    zip.add("21_temporal.csv", frozen.exportTemporalCsv(include).getBytes(StandardCharsets.UTF_8));
                     File[] past = historyFiles();
                     for (int i = 0; i < Math.min(8, past.length); i++) {
                         if (past[i].length() > 2 * 1024 * 1024) throw new java.io.IOException("history_limit");

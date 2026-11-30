@@ -179,8 +179,36 @@ public final class InstrumentSurveyModelTest {
         check(csv(m.exportCsv(true)).size() == 8, "explicit sensitive export keeps rows");
     }
 
+    private static void temporalVectors() {
+        InstrumentSurveyModel m = model(32, 2);
+        sample(m, "sensor.0.x", 0, 0, 2, Double.NaN, -1, "OBSERVED");
+        sample(m, "sensor.0.x", 100000000L, 100000000L, 3, Double.NaN, -1, "OBSERVED");
+        sample(m, "sensor.0.x", 200000000L, 100000000L, 3, Double.NaN, -1, "OBSERVED");
+        sample(m, "sensor.0.x", 300000000L, 300000000L, 7, Double.NaN, -1, "OBSERVED");
+        sample(m, "sensor.0.x", 400000000L, 400000000L, 8, Double.NaN, 1, "OBSERVED");
+        sample(m, "sensor.0.x", 500000000L, 500000000L, 9, Double.NaN, 1, "UNRELIABLE");
+        sample(m, "sensor.0.x", 600000000L, 600000000L, 10, Double.NaN, 1, "OBSERVED");
+        List<List<String>> rows = csv(m.exportTemporalCsv(false));
+        check(rows.size() == 3, "only two adjacent accepted pairs; no duplicates, pose crossing or rejected bridging");
+        near(rows.get(1).get(8), 10, "source timestamp slope");
+        near(rows.get(2).get(8), 20, "irregular interval slope");
+        m.register(item("wifi.rssi"));
+        sample(m, "wifi.rssi", 700000000L, 700000000L, -60, Double.NaN, -1, "OBSERVED");
+        sample(m, "wifi.rssi", 800000000L, 800000000L, -59, Double.NaN, -1, "OBSERVED");
+        check(!m.exportTemporalCsv(false).contains("wifi.rssi"), "redact derivative too");
+        check(m.exportTemporalCsv(true).contains("wifi.rssi"), "explicit sensitive export");
+        m.register(new InstrumentSurveyModel.Item("power.battery_temp", "system", "battery", "temp", "C"));
+        sample(m, "power.battery_temp", 800000000L, -1, 32, Double.NaN, -1, "QUERY_TIME_ONLY");
+        check(m.exportCsv(false).contains("SOURCE_QUERY_TIME_ONLY"), "cached data remains raw, not physical observation");
+        check(!m.exportTemporalCsv(false).contains("power.battery_temp"), "no manufactured thermal cadence");
+        InstrumentSurveyModel gap = model(32, 4);
+        sample(gap, "sensor.0.x", 0, 0, 1, Double.NaN, -1, "OBSERVED");
+        sample(gap, "sensor.0.x", 2000000000L, 2000000000L, 2, Double.NaN, -1, "OBSERVED");
+        check(csv(gap.exportTemporalCsv(false)).size() == 1, "no slope over a gap beyond policy");
+    }
+
     public static void main(String[] args) {
-        configVectors(); ringAndStatistics(); qualityVectors(); exportVectors();
+        configVectors(); ringAndStatistics(); qualityVectors(); exportVectors(); temporalVectors();
         System.out.println("INSTRUMENT_SURVEY_MODEL_HOST=PASS assertions=" + assertions);
         System.out.println("INSTRUMENT_SURVEY_PHYSICAL_DEVICE=NOT_RUN");
     }
