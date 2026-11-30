@@ -39,7 +39,20 @@ final class AudioRouteInventory {
     }
     static String active(AudioRecord r){
         String route=label(r.getRoutedDevice()),count="TOKEN_VAZIO";
-        try{count=Integer.toString(r.getActiveMicrophones().size());}catch(IOException|RuntimeException ignored){}
-        return route+" · microfones ativos reportados="+count;
+        String mapping="TOKEN_VAZIO";
+        try{
+            java.util.List<android.media.MicrophoneInfo> microphones=r.getActiveMicrophones();
+            count=Integer.toString(microphones.size());
+            int direct=0,processed=0,unknown=0;
+            for(android.media.MicrophoneInfo mic:microphones){
+                for(android.util.Pair<Integer,Integer> channel:mic.getChannelMapping()){
+                    if(channel.second==android.media.MicrophoneInfo.CHANNEL_MAPPING_DIRECT)direct++;
+                    else if(channel.second==android.media.MicrophoneInfo.CHANNEL_MAPPING_PROCESSED)processed++;
+                    else unknown++;
+                }
+            }
+            mapping="diretos="+direct+" / processados="+processed+" / outros="+unknown;
+        }catch(IOException|RuntimeException ignored){}
+        return route+" · microfones ativos reportados="+count+" · mapeamentos "+mapping;
     }
 }

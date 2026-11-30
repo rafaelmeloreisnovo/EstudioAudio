@@ -55,6 +55,29 @@ final class LiveWaveEvidence {
         if(finished||sample<0||sample!=total)throw new IllegalArgumentException("invalid route coordinate");
         sink.write("# route_observation;sample="+sample+";observed_ns="+ns+";route="+route.replace('\n',' ').replace('\r',' ')+"\n");
     }
+    /** Re-read immutable closed PCM and terminal receipt; no promotion from file name alone. */
+    static void verifyFiles(java.io.File raw,java.io.File receipt)throws IOException{
+        if(raw==null||receipt==null||!raw.isFile()||!receipt.isFile())throw new IOException("session files missing");
+        String last=null;
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.io.FileInputStream(receipt),java.nio.charset.StandardCharsets.UTF_8))){
+            String line;while((line=reader.readLine())!=null)last=line;
+        }
+        if(last==null)throw new IOException("receipt missing");
+        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile(
+            "^# stream_pcm_sha256=([0-9a-f]{64});samples=([0-9]+);tail_samples_not_spectral=([0-9]+);.*;claim_allowed=false$").matcher(last);
+        if(!matcher.matches())throw new IOException("terminal receipt invalid");
+        long n,tail;try{n=Long.parseLong(matcher.group(2));tail=Long.parseLong(matcher.group(3));}
+            catch(NumberFormatException ex){throw new IOException("invalid sample count",ex);}
+        if(n<=0||n>Long.MAX_VALUE/2||tail!=n%WINDOW||raw.length()!=n*2)throw new IOException("PCM length/tail mismatch");
+        LowSha256 digest=new LowSha256();long read=0;
+        try(java.io.InputStream in=new java.io.FileInputStream(raw)){
+            byte[] block=new byte[8192];int got;while((got=in.read(block))!=-1){digest.update(block,0,got);read+=got;}
+        }
+        StringBuilder hex=new StringBuilder(64);
+        for(byte value:digest.finish()){int v=value&255;hex.append(Character.forDigit(v>>>4,16)).append(Character.forDigit(v&15,16));}
+        if(read!=n*2||!matcher.group(1).equals(hex.toString()))throw new IOException("PCM SHA-256 mismatch");
+    }
     void finish(String route) throws IOException {
         if(finished)throw new IllegalStateException("already finished");
         finished=true;

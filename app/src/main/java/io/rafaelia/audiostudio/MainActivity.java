@@ -155,6 +155,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(buildUi());
+        restoreLiveSession();
 
         if (StudioWizard.shouldShow(this)) {
             ui.postDelayed(() -> StudioWizard.show(this, this::refreshReadyState), 250);
@@ -455,6 +456,13 @@ public final class MainActivity extends Activity {
     private AudioDeviceInfo selectedRoute(Spinner spinner,AudioDeviceInfo[] devices){
         int i=spinner.getSelectedItemPosition()-1;return i>=0&&i<devices.length?devices[i]:null;
     }
+    private void restoreLiveSession(){
+        String name=getPreferences(MODE_PRIVATE).getString("last_complete_live_pcm","");
+        if(name==null||!name.matches("rafaelia_raw_[A-Za-z0-9_-]+_48k\\.pcm"))return;
+        File raw=new File(new File(getFilesDir(),"live_sessions"),name);
+        File receipt=new File(raw.getParentFile(),name+".wavelab.csv");
+        if(raw.isFile()&&receipt.isFile()){lastLiveRaw=raw;lastLiveReceipt=receipt;}
+    }
     private void exportLiveSession(){
         final File raw=lastLiveRaw,receipt=lastLiveReceipt;
         if(liveExportRunning||recorder!=null||raw==null||receipt==null||!raw.isFile()||!receipt.isFile()){
@@ -465,8 +473,9 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancelar",null).setPositiveButton("Exportar",(d,w)->{
                 if(liveExportRunning)return;liveExportRunning=true;
                 new Thread(()->{
-                    try{copyLiveFile(raw,"application/octet-stream");copyLiveFile(receipt,"text/csv");
-                        runOnUiThread(()->status.setText("PCM original + CSV WaveLab exportados nos Downloads."));
+                    try{LiveWaveEvidence.verifyFiles(raw,receipt);
+                        copyLiveFile(raw,"application/octet-stream");copyLiveFile(receipt,"text/csv");
+                        runOnUiThread(()->status.setText("PCM original + CSV WaveLab exportados; SHA-256 e tamanho do PCM conferidos antes da cópia."));
                     }catch(Exception e){runOnUiThread(()->status.setText("Exportação parcial ou falha: "+e.getMessage()));}
                     finally{runOnUiThread(()->liveExportRunning=false);}
                 },"rafaelia-live-export").start();
@@ -1135,7 +1144,10 @@ public final class MainActivity extends Activity {
         stopPrompter();
         boolean captureComplete = recorder.stop();
         AudioRecorderEngine.CaptureStats capture=recorder.getStats();
-        if(captureComplete&&recorder.evidenceComplete()){lastLiveRaw=recordedPcm;lastLiveReceipt=recorder.evidenceFile();}
+        if(captureComplete&&recorder.evidenceComplete()){
+            lastLiveRaw=recordedPcm;lastLiveReceipt=recorder.evidenceFile();
+            getPreferences(MODE_PRIVATE).edit().putString("last_complete_live_pcm",recordedPcm.getName()).apply();
+        }
         String instrumentationState=recorder.instrumentationState();
         recorder = null;
         inputRoute.setEnabled(true);outputRoute.setEnabled(true);

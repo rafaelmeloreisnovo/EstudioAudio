@@ -19,6 +19,15 @@ final class LiveWaveEvidenceTest {
         StringWriter q=new StringWriter();LiveWaveEvidence e2=new LiveWaveEvidence(q);
         e2.accept(new short[2048],new byte[4096],2048,1);if(e2.latest()!=null)throw new AssertionError("partial");
         e2.accept(new short[2048],new byte[4096],2048,2);if(e2.latest().endSample!=4096)throw new AssertionError("split");
-        e2.finish("auto");System.out.println("LIVE_WAVE_HOST=PASS_SCOPED");
+        e2.finish("auto");
+        java.io.File raw=java.io.File.createTempFile("live-test",".pcm"),receipt=java.io.File.createTempFile("live-test",".csv");
+        raw.deleteOnExit();receipt.deleteOnExit();
+        java.nio.file.Files.write(raw.toPath(),b);
+        java.nio.file.Files.write(receipt.toPath(),s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        LiveWaveEvidence.verifyFiles(raw,receipt);
+        b[4]=1;java.nio.file.Files.write(raw.toPath(),b);
+        rejected=false;try{LiveWaveEvidence.verifyFiles(raw,receipt);}catch(java.io.IOException ex){rejected=true;}
+        if(!rejected)throw new AssertionError("tamper accepted");
+        System.out.println("LIVE_WAVE_HOST=PASS_SCOPED");
     }
 }
