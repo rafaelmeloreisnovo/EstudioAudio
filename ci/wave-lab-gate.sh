@@ -33,6 +33,8 @@ javac -encoding UTF-8 -Xlint:all -Werror -d "$tmp" \
   "$dir/WaveLabReferencePcm.java" \
   "$dir/WaveLabWelchCore.java" ci/WaveLabReferenceSpectrumTest.java
 java -cp "$tmp" io.rafaelia.audiostudio.WaveLabReferenceSpectrumTest
+grep -Fq 'WaveLabReferencePcm.generate(family,seconds,seed,peak)' "$dir/WaveLabSessionActivity.java"
+grep -Fq 'BAND_RATIO=WHOLE_RECORD_DESCRIPTIVE_NOT_TRANSFER_FUNCTION' "$dir/WaveLabSessionActivity.java"
 
 echo 'WAVE_LAB_PLATFORM_FREE_MATH=PASS_HOST'
 echo 'WAVE_LAB_UI_ANDROID_COMPILE=NOT_RUN_FAST_LANE'

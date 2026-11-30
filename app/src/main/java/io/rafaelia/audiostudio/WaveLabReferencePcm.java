@@ -27,6 +27,91 @@ final class WaveLabReferencePcm {
             this.sampleRate = sampleRate;
         }
     }
+    // Deterministic reference construction. Hosted Java, no audio I/O.
+    enum Stimulus {
+        WHITE, PINK_APPROX, BROWN_APPROX, LOG_SWEEP, REVERSE_SWEEP,
+        MULTITONE, HARMONICS, BINARY_SEQUENCE, TONE_BURSTS
+    }
+    static final int GENERATOR_REV = 1;
+    static final int MAX_REFERENCE_PEAK = 4096;
+    private static final int FADE = 480;
+    private static int step(int s) {
+        s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return s;
+    }
+    private static double uniform(int s) {
+        return (s >>> 8) / 8388608.0 - 1.0;
+    }
+    private static void put16(byte[] b,int p,int v) {
+        b[p]=(byte)v; b[p+1]=(byte)(v>>>8);
+    }
+    private static void put32(byte[] b,int p,int v) {
+        put16(b,p,v); put16(b,p+2,v>>>16);
+    }
+    private static void putTag(byte[] b,int p,String s) {
+        for(int i=0;i<4;i++) b[p+i]=(byte)s.charAt(i);
+    }
+    static byte[] generate(Stimulus family,int seconds,int seed,int peak) {
+        if(family==null || seconds<MIN_SECONDS || seconds>MAX_SECONDS ||
+                seed==0 || peak<1 || peak>MAX_REFERENCE_PEAK)
+            throw new IllegalArgumentException("REFERENCE_PARAMETERS");
+        int n=seconds*SAMPLE_RATE;
+        byte[] b=new byte[44+n*2];
+        putTag(b,0,"RIFF"); put32(b,4,b.length-8); putTag(b,8,"WAVE");
+        putTag(b,12,"fmt "); put32(b,16,16); put16(b,20,1); put16(b,22,1);
+        put32(b,24,SAMPLE_RATE); put32(b,28,SAMPLE_RATE*2);
+        put16(b,32,2); put16(b,34,16); putTag(b,36,"data"); put32(b,40,n*2);
+        // Initial/final 100 ms silence, 10 ms fade within the active interval.
+        int edge=SAMPLE_RATE/10, active=n-2*edge;
+        double[] octave=new double[12]; double pinkSum=0, brown=0, phase=0;
+        int rng=seed;
+        for(int k=0;k<octave.length;k++){ rng=step(rng); octave[k]=uniform(rng); pinkSum+=octave[k]; }
+        final double logRatio=StrictMath.log(16000.0/80.0);
+        int binary=seed;
+        for(int i=0;i<active;i++){
+            double x;
+            switch(family){
+                case WHITE:
+                    rng=step(rng); x=uniform(rng); break;
+                case PINK_APPROX:
+                    int row=Integer.numberOfTrailingZeros(i+1);
+                    if(row<octave.length){
+                        rng=step(rng); double v=uniform(rng);
+                        pinkSum+=v-octave[row]; octave[row]=v;
+                    }
+                    rng=step(rng); x=(pinkSum+uniform(rng))/(octave.length+1); break;
+                case BROWN_APPROX:
+                    rng=step(rng); brown=.995*brown+.005*uniform(rng); x=brown; break;
+                case LOG_SWEEP: case REVERSE_SWEEP:
+                    double q=(double)i/(active-1);
+                    if(family==Stimulus.REVERSE_SWEEP)q=1-q;
+                    double f=80.0*StrictMath.exp(logRatio*q);
+                    phase+=2*StrictMath.PI*f/SAMPLE_RATE;
+                    x=StrictMath.sin(phase); break;
+                case MULTITONE:
+                    double time=(double)i/SAMPLE_RATE;
+                    x=(StrictMath.sin(2*StrictMath.PI*125*time)+
+                       StrictMath.sin(2*StrictMath.PI*503*time+.7)+
+                       StrictMath.sin(2*StrictMath.PI*2003*time+1.4)+
+                       StrictMath.sin(2*StrictMath.PI*8009*time+2.1))/4; break;
+                case HARMONICS:
+                    double p=2*StrictMath.PI*220*i/SAMPLE_RATE;
+                    x=(StrictMath.sin(p)+.5*StrictMath.sin(2*p)+
+                       .25*StrictMath.sin(3*p)+.125*StrictMath.sin(4*p))/1.875; break;
+                case BINARY_SEQUENCE:
+                    binary=step(binary); x=(binary&1)==0?-1:1; break;
+                case TONE_BURSTS:
+                    int period=SAMPLE_RATE/4, on=SAMPLE_RATE/10, j=i%period;
+                    double env=j<on?StrictMath.min(1,StrictMath.min(j,on-1-j)/(double)FADE):0;
+                    x=env*StrictMath.sin(2*StrictMath.PI*1000*j/SAMPLE_RATE); break;
+                default: throw new IllegalArgumentException("REFERENCE_FAMILY");
+            }
+            double fade=StrictMath.min(1,StrictMath.min(i,active-1-i)/(double)FADE);
+            int value=(int)StrictMath.round(peak*fade*StrictMath.max(-1,StrictMath.min(1,x)));
+            put16(b,44+(edge+i)*2,value);
+        }
+        return b;
+    }
+
     private static int u16(byte[] b, int p) {
         return (b[p] & 255) | ((b[p + 1] & 255) << 8);
     }

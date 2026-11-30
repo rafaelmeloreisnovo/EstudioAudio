@@ -45,6 +45,44 @@ final class WaveLabCore {
         return speedMps * delaySeconds / 2.0;
     }
 
+    /** Approximate ideal gas / Magnus liquid-water domain. Input is a model, never battery temperature by default. */
+    static final class AirContext {
+        final double dewC, densityKgM3, drySoundMps, vaporHpa;
+        AirContext(double dewC, double densityKgM3, double drySoundMps, double vaporHpa) {
+            this.dewC=dewC; this.densityKgM3=densityKgM3; this.drySoundMps=drySoundMps; this.vaporHpa=vaporHpa;
+        }
+    }
+    static AirContext modeledAir(double tempC, double rhPercent, double pressureHpa) {
+        if (!Double.isFinite(tempC) || tempC < 0 || tempC > 50
+                || !Double.isFinite(rhPercent) || rhPercent <= 0 || rhPercent > 100
+                || !Double.isFinite(pressureHpa) || pressureHpa < 700 || pressureHpa > 1100) return null;
+        double g = Math.log(rhPercent/100.0) + 17.62*tempC/(243.12+tempC);
+        double dew = 243.12*g/(17.62-g);
+        double vapor = 6.112*Math.exp(17.62*tempC/(243.12+tempC))*rhPercent/100.0;
+        double rho = ((pressureHpa-vapor)*100/287.05+vapor*100/461.5)/(tempC+273.15);
+        return new AirContext(dew,rho,331.3+0.606*tempC,vapor);
+    }
+
+    /** Parameterized heat balance, not learned calibration or ambient observation. */
+    static double modeledAmbientC(double batteryC, double slopeCPerSec,
+                                  double heatW, double capacityJPerK, double conductanceWPerK) {
+        if (!Double.isFinite(batteryC) || !Double.isFinite(slopeCPerSec)
+                || !Double.isFinite(heatW) || heatW < 0
+                || !Double.isFinite(capacityJPerK) || capacityJPerK <= 0
+                || !Double.isFinite(conductanceWPerK) || conductanceWPerK <= 0) return Double.NaN;
+        double v = batteryC + (capacityJPerK*slopeCPerSec-heatW)/conductanceWPerK;
+        return Double.isFinite(v) ? v : Double.NaN;
+    }
+
+    /** Relative excess path, not distance to a point or absolute ToF. Common offset cancels. */
+    static double modeledExcessPathM(double firstSeconds, double echoSeconds, double speedMps) {
+        if (!Double.isFinite(firstSeconds) || !Double.isFinite(echoSeconds)
+                || firstSeconds < 0 || echoSeconds < firstSeconds
+                || !Double.isFinite(speedMps) || speedMps <= 0) return Double.NaN;
+        double path = (echoSeconds-firstSeconds)*speedMps;
+        return Double.isFinite(path) ? path : Double.NaN;
+    }
+
     /** Great-circle estimate. Requires valid geodetic coordinates. */
     static double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
         if (!Double.isFinite(lat1) || !Double.isFinite(lon1) ||

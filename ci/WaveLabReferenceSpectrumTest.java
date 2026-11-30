@@ -96,9 +96,58 @@ public final class WaveLabReferenceSpectrumTest {
         check(WaveLabWelchCore.analyze(pcm,100)==null,"short rejected");
         check(WaveLabWelchCore.analyze(null,n)==null,"null rejected");
     }
+    private static void generatedTests() throws Exception {
+        for(WaveLabReferencePcm.Stimulus family:WaveLabReferencePcm.Stimulus.values()){
+            byte[] bytes=WaveLabReferencePcm.generate(family,3,633,2048);
+            check(Arrays.equals(bytes,WaveLabReferencePcm.generate(family,3,633,2048)),"deterministic "+family);
+            WaveLabReferencePcm.Parsed p=WaveLabReferencePcm.parse(bytes);
+            int peak=0;
+            for(int i=0;i<p.pcm.length;i++)peak=Math.max(peak,Math.abs((int)p.pcm[i]));
+            check(peak>0 && peak<=2048,"bounded peak "+family);
+            check(p.pcm[0]==0 && p.pcm[p.pcm.length-1]==0,"silent edges "+family);
+            check(p.pcm[4799]==0 && p.pcm[p.pcm.length-4800]==0,"100ms silence");
+        }
+        check(!Arrays.equals(WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,1,2048),
+            WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,2,2048)),"seed changes bytes");
+        try { WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,0,2048); throw new AssertionError("zero seed"); }
+        catch(IllegalArgumentException expected){ assertions++; }
+        try { WaveLabReferencePcm.generate(WaveLabReferencePcm.Stimulus.WHITE,3,1,4097); throw new AssertionError("peak"); }
+        catch(IllegalArgumentException expected){ assertions++; }
+        WaveLabWelchCore.Result x=new WaveLabWelchCore.Result(new double[]{100,200},new double[]{1,0},1);
+        WaveLabWelchCore.Result y=new WaveLabWelchCore.Result(new double[]{100,200},new double[]{4,2},1);
+        double[] ratio=WaveLabWelchCore.bandPowerRatioDb(x,y);
+        check(Math.abs(ratio[0]-6.020599913)<1e-8,"power ratio");
+        check(Double.isNaN(ratio[1]),"no source power no ratio");
+    }
+
+    private static void lagTests() throws Exception {
+        short[] x=WaveLabReferencePcm.parse(WaveLabReferencePcm.generate(
+                WaveLabReferencePcm.Stimulus.WHITE,3,633,2048)).pcm;
+        int offset=5280;
+        short[] y=new short[x.length+48000];
+        for(int i=0;i<x.length;i++)y[i+731]=(short)(x[i]/2+19);
+        WaveLabWelchCore.LagResult r=WaveLabWelchCore.matchReference(x,y,offset,48000);
+        check(r.lagSamples==731,"known lag");
+        check(r.correlation>.999,"gain and offset invariance");
+        check(r.state.equals("MATCH_CANDIDATE_NOT_CALIBRATED"),"not a physical claim");
+        short[] twice=new short[y.length];
+        for(int i=0;i<x.length;i++){
+            twice[i+731]+=x[i]/3;
+            twice[i+1731]+=x[i]/3;
+        }
+        r=WaveLabWelchCore.matchReference(x,twice,offset,48000);
+        check(r.state.equals("MATCH_AMBIGUOUS_REVIEW_REQUIRED"),"two equal paths remain ambiguous");
+        check((r.lagSamples==731 && r.secondLagSamples==1731)||(r.lagSamples==1731 && r.secondLagSamples==731),"two candidates");
+        check(WaveLabWelchCore.matchReference(x,new short[y.length],offset,48000).lagSamples==-1,"silence not delay");
+        check(WaveLabWelchCore.matchReference(x,y,offset,48001).lagSamples==-1,"lag bound");
+        check(WaveLabWelchCore.matchReference(x,y,Integer.MAX_VALUE,10).lagSamples==-1,"offset bound");
+    }
+
     public static void main(String[] args) throws Exception {
         wavTests();
         spectrumTests();
+        generatedTests();
+        lagTests();
         System.out.println("WAVELAB_REFERENCE_SPECTRUM_HOST_PASS_SCOPED assertions="+assertions);
         System.out.println("WAVELAB_ANDROID_PLAYBACK_CAPTURE=NOT_RUN");
         System.out.println("WAVELAB_ABSOLUTE_SPL=TOKEN_VAZIO");

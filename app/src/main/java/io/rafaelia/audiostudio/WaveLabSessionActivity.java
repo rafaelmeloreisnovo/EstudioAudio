@@ -57,6 +57,8 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
     private volatile boolean busy, cancelCapture;
     private WaveLabReferencePcm.Parsed reference;
     private String referenceSha;
+    private String referenceKind="USER_SELECTED_WAV_PCM16_MONO";
+    private Button generateButton;
     private TextView status;
     private Button pickButton, captureButton;
     private File folder;
@@ -94,6 +96,10 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
         pickButton.setText("1. Escolher WAV de referência");
         pickButton.setOnClickListener(v->pick());
         panel.addView(pickButton);
+        generateButton=new Button(this);
+        generateButton.setText("1B. Gerar referência acústica local (9 famílias)");
+        generateButton.setOnClickListener(v->chooseStimulus());
+        panel.addView(generateButton);
         captureButton=new Button(this);
         captureButton.setText("2. Capturar tomada primária (WAV + microfone)");
         captureButton.setOnClickListener(v->capture());
@@ -112,6 +118,7 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
         if(status!=null)
             status.setText("session="+sessionId+"\n"+
                     "reference_sha256="+(referenceSha==null?"TOKEN_VAZIO":referenceSha)+"\n"+
+                    "reference_kind="+referenceKind+"\n"+
                     "accepted_takes="+trials.count()+"/3\n"+
                     message+"\n"+
                     "ABS_SPL=TOKEN_VAZIO_NOT_CALIBRATED\n"+
@@ -125,6 +132,77 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
             else captureButton.setText("Três tomadas armazenadas");
         }
         if(pickButton!=null)pickButton.setEnabled(!busy && trials.count()==0);
+        if(generateButton!=null)generateButton.setEnabled(!busy && trials.count()==0);
+    }
+
+    private void chooseStimulus() {
+        if(busy || trials.count()!=0)return;
+        WaveLabReferencePcm.Stimulus[] families=WaveLabReferencePcm.Stimulus.values();
+        String[] labels=new String[families.length];
+        for(int i=0;i<labels.length;i++) labels[i]=families[i].name();
+        new android.app.AlertDialog.Builder(this).setTitle("Referência local · não inicia som")
+                .setItems(labels,(dialog,which)->configureStimulus(families[which]))
+                .setNegativeButton("Cancelar",null).show();
+    }
+
+    private void configureStimulus(WaveLabReferencePcm.Stimulus family) {
+        if(busy || trials.count()!=0)return;
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        String[] labels={"Duração (3–30 s)","Semente inteira não zero","Pico PCM (1–4096)"};
+        String[] defaults={"5","633","2048"};
+        android.widget.EditText[] inputs=new android.widget.EditText[3];
+        for(int i=0;i<3;i++){
+            TextView title=new TextView(this); title.setText(labels[i]); fields.addView(title);
+            inputs[i]=new android.widget.EditText(this);
+            inputs[i].setSingleLine(true);
+            inputs[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            inputs[i].setText(defaults[i]); fields.addView(inputs[i]);
+        }
+        new android.app.AlertDialog.Builder(this).setTitle(family.name())
+                .setView(fields).setNegativeButton("Cancelar",null)
+                .setPositiveButton("Gerar sem reprodução",(dialog,which)->{
+                    try {
+                        int seconds=Integer.parseInt(inputs[0].getText().toString());
+                        int seed=Integer.parseInt(inputs[1].getText().toString());
+                        int peak=Integer.parseInt(inputs[2].getText().toString());
+                        generateReference(family,seconds,seed,peak);
+                    }catch(IllegalArgumentException error){show("REFERENCE_PARAMETERS_REVIEW_REQUIRED");}
+                }).show();
+    }
+
+    private void generateReference(WaveLabReferencePcm.Stimulus family,int seconds,int seed,int peak) {
+        if(busy || trials.count()!=0)return;
+        busy=true;
+        show("REFERENCE_GENERATION=IN_PROGRESS; NO_PLAYBACK");
+        new Thread(()->{
+            try {
+                byte[] bytes=WaveLabReferencePcm.generate(family,seconds,seed,peak);
+                WaveLabReferencePcm.Parsed parsed=WaveLabReferencePcm.parse(bytes);
+                String digest=sha256(bytes);
+                if(!folder.isDirectory() && !folder.mkdirs())throw new java.io.IOException("PRIVATE_FOLDER");
+                File source=new File(folder,"reference_"+digest+".wav");
+                if(source.createNewFile()){
+                    try(FileOutputStream out=new FileOutputStream(source,true)){
+                        out.write(bytes); out.getFD().sync();
+                    }
+                } else {
+                    try(InputStream in=new java.io.FileInputStream(source)){
+                        if(!sha256(WaveLabReferencePcm.readBounded(in)).equals(digest))
+                            throw new java.io.IOException("REFERENCE_EXISTING_HASH_MISMATCH");
+                    }
+                }
+                String kind="GENERATED_V"+WaveLabReferencePcm.GENERATOR_REV+"_"+family.name();
+                String metadata=kind+" seed="+seed+" peak="+peak+" seconds="+seconds;
+                runOnUiThread(()->{
+                    reference=parsed; referenceSha=digest; referenceKind=metadata;
+                    busy=false; show("REFERENCE=GENERATED_PRIVATE; NO_PLAYBACK");
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{busy=false; show("REFERENCE_REJECTED="+e.getClass().getSimpleName());});
+            }
+        },"rafaelia-generate-wav").start();
     }
 
     private void pick() {
@@ -151,6 +229,7 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
                 runOnUiThread(()->{
                     reference=parsed;
                     referenceSha=digest;
+                    referenceKind="USER_SELECTED_WAV_PCM16_MONO";
                     busy=false;
                     show("REFERENCE=VERIFIED_FORMAT frames="+parsed.pcm.length+
                             " duration_s="+(parsed.pcm.length/(double)SAMPLE_RATE));
@@ -351,12 +430,22 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
 
             WaveLabWelchCore.Result spectrum=WaveLabWelchCore.analyze(pcm,written);
             if(spectrum==null)throw new IllegalStateException("SPECTRUM_UNAVAILABLE");
+            WaveLabWelchCore.Result referenceSpectrum=WaveLabWelchCore.analyze(stimulus,stimulus.length);
+            if(referenceSpectrum==null)throw new IllegalStateException("REFERENCE_SPECTRUM_UNAVAILABLE");
+            double[] bandRatio=WaveLabWelchCore.bandPowerRatioDb(referenceSpectrum,spectrum);
+            // Restrict correlation to generated broadband references with known timing.
+            // Unknown/imported or periodic excitation must not masquerade as unique delay.
+            WaveLabWelchCore.LagResult lag=null;
+            if(referenceKind.startsWith("GENERATED_V1_WHITE ") ||
+                    referenceKind.startsWith("GENERATED_V1_BINARY_SEQUENCE ")){
+                lag=WaveLabWelchCore.matchReference(stimulus,pcm,SAMPLE_RATE/10+480,SAMPLE_RATE);
+            }
             String pcmHash=hex(digest.digest());
             String microphone=sourceName+"_"+micRouteAfter;
             String loudspeaker="TRACK_"+outRouteAfter;
             String gain="VOL_"+volumeStart+"_TRACK_0p10";
             WaveLabTrialMatrix.Take take=new WaveLabTrialMatrix.Take(
-                    role,"USER_SELECTED_WAV_PCM16_MONO",referenceSha,pcmHash,
+                    role,referenceKind,referenceSha,pcmHash,
                     microphone,loudspeaker,"P1_USER_DECLARED",gain,
                     WaveLabWelchCore.ESTIMATOR,"RELATIVE_NOT_CALIBRATED",
                     "SAME_ANDROID_MONOTONIC_BOOT",
@@ -396,6 +485,7 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
             String envelope="schema=rafaelia.audio.three_takes.v1\n"+
                     "source_commit="+BuildConfig.SOURCE_SHA+"\n"+
                     "role="+role+"\nsource_wav_sha256="+referenceSha+"\n"+
+                    "stimulus_kind="+referenceKind+"\n"+
                     "raw_pcm_sha256="+pcmHash+"\nraw_encoding=PCM16LE_MONO_48K\n"+
                     "raw_samples="+written+"\nclipped_samples="+clipped+"\n"+
                     "capture_start_monotonic_ns="+startNs+"\n"+
@@ -417,9 +507,23 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
                     "SPL_ABSOLUTE=TOKEN_VAZIO_UNCALIBRATED\n"+
                     "LOOPBACK_ALIGNMENT=TOKEN_VAZIO_NOT_MEASURED\n"+
                     "CLAIM_ALLOWED=false\n";
-            for(int b=0;b<spectrum.bandPowers.length;b++)
+            for(int b=0;b<spectrum.bandPowers.length;b++){
                 envelope+="band_"+(int)spectrum.frequenciesHz[b]+"Hz_power="+
                         spectrum.bandPowers[b]+"\n";
+                envelope+="reference_band_"+(int)spectrum.frequenciesHz[b]+"Hz_power="+
+                        referenceSpectrum.bandPowers[b]+"\n";
+                envelope+="capture_reference_band_"+(int)spectrum.frequenciesHz[b]+"Hz_ratio_db="+
+                        (Double.isFinite(bandRatio[b])?Double.toString(bandRatio[b]):"TOKEN_VAZIO")+"\n";
+            }
+            envelope+="BAND_RATIO=WHOLE_RECORD_DESCRIPTIVE_NOT_TRANSFER_FUNCTION\n";
+            envelope+="match_state="+(lag==null?"TOKEN_VAZIO_REFERENCE_NOT_QUALIFIED":lag.state)+"\n";
+            if(lag!=null){
+                envelope+="match_lag_samples="+(lag.lagSamples<0?"TOKEN_VAZIO":Integer.toString(lag.lagSamples))+"\n"+
+                        "match_correlation="+(Double.isFinite(lag.correlation)?Double.toString(lag.correlation):"TOKEN_VAZIO")+"\n"+
+                        "match_second_lag_samples="+(lag.secondLagSamples<0?"TOKEN_VAZIO":Integer.toString(lag.secondLagSamples))+"\n"+
+                        "match_second_correlation="+(Double.isFinite(lag.secondCorrelation)?Double.toString(lag.secondCorrelation):"TOKEN_VAZIO")+"\n";
+            }
+            envelope+="MATCH_DISTANCE=TOKEN_VAZIO_ELECTRONIC_LATENCY_UNCALIBRATED\n";
             try(FileOutputStream meta=new FileOutputStream(
                     new File(folder,role.name().toLowerCase(Locale.US)+"_"+
                             attemptId+"_receipt.txt"),true)) {
@@ -430,6 +534,7 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
                     "PCM_SHA256="+pcmHash+"\n"+
                     "PCM_FRAMES="+written+" (mono @48k)\n"+
                     "FFT_WELCH_WINDOWS="+spectrum.windowCount+"\n"+
+                    "MATCH="+(lag==null?"REFERENCE_NOT_QUALIFIED":lag.state)+"\n"+
                     "RECEIPT=APP_PRIVATE\n"+
                     "SOURCE_SYNC_AND_PA=NOT_CALIBRATED";
             if(trials.count()==3) {
