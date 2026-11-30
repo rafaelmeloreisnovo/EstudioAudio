@@ -25,6 +25,20 @@ final class WaveLabCoreTest {
         near(bin,20*Math.log10(10000.0/32768.0),1.0,"goertzel bin");
         if (!Double.isNaN(WaveLabCore.relativeDbfs(null,0,125)))
             throw new AssertionError("null");
-        System.out.println("WaveLabCoreTest PASS: 8 contracts");
+        WaveLabCore.AirContext air=WaveLabCore.modeledAir(20,50,1013.25);
+        if(air==null)throw new AssertionError("air");
+        near(air.dewC,9.255,0.02,"Magnus dew");
+        near(air.densityKgM3,1.199,0.01,"ideal moist density");
+        near(air.drySoundMps,343.42,1e-9,"dry sound");
+        near(WaveLabCore.modeledAir(25,100,1013).dewC,25,1e-9,"saturation");
+        if(WaveLabCore.modeledAir(20,0,1013)!=null || WaveLabCore.modeledAir(20,50,0)!=null
+                || WaveLabCore.modeledAir(Double.NaN,50,1013)!=null)throw new AssertionError("air range");
+        near(WaveLabCore.modeledAmbientC(34,0,2.5,120,.25),24,1e-9,"thermal A");
+        near(WaveLabCore.modeledAmbientC(34,0,1.5,120,.25),28,1e-9,"thermal ambiguity B");
+        if(!Double.isNaN(WaveLabCore.modeledAmbientC(34,0,1,120,0)))throw new AssertionError("thermal identifiability");
+        near(WaveLabCore.modeledExcessPathM(.01,.02,340),3.4,1e-9,"excess A");
+        near(WaveLabCore.modeledExcessPathM(.03,.04,340),3.4,1e-9,"common offset B");
+        if(!Double.isNaN(WaveLabCore.modeledExcessPathM(.02,.01,340)))throw new AssertionError("negative path");
+        System.out.println("WaveLabCoreTest PASS: base and contextual model contracts");
     }
 }

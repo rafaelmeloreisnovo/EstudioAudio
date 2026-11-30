@@ -30,4 +30,10 @@ javac -encoding UTF-8 -Xlint:all -Werror -d "$tmp" \
   "$model" \
   ci/InstrumentSurveyModelTest.java
 java -cp "$tmp" io.rafaelia.audiostudio.InstrumentSurveyModelTest
+javac -encoding UTF-8 -Xlint:all -Werror -d "$tmp" \
+  "$(dirname "$model")/LowSha256.java" \
+  "$(dirname "$model")/RfaStoredZip.java" \
+  "$(dirname "$model")/InstrumentEvidenceIndex.java" \
+  ci/InstrumentEvidenceIndexTest.java
+java -cp "$tmp" io.rafaelia.audiostudio.InstrumentEvidenceIndexTest
 echo 'INSTRUMENT_SURVEY_PLATFORM_BOUNDARY=PASS_SOURCE_SCOPE'

@@ -1,0 +1,5 @@
+# Bounded reference timing V7
+Parent 9f2af5129f72b2581a2d1a7903763b35905fa510; SOURCE_CANDIDATE; claim_allowed=false.
+SPDX-License-Identifier: LicenseRef-RAFCODE-Research-Commercial-0.1
+
+Known generated white/binary reference only; a fixed 8192-frame mean-removed template and bounded 48000-frame positive lag search use the existing FFT, normalized correlation and local energy. Correlation floor 0.20, relative ambiguity threshold 0.8, peak separation 48 samples are engineering heuristics, not validated detection thresholds. No echo identity, direction, distance or physical clock calibration. Negative delay and unavailable coverage are not searched. The primary/secondary candidates and scores remain private in the session receipt. Unqualified references do not generate a lag. Added host vectors for gain/DC invariance, equal-path ambiguity, silence and bounds. Allocation bound: four 131072-element double arrays, plus bounded cumulative arrays and score (~5.5 MiB); actual Android latency and memory not measured. No new native ABI, permissions or dependencies. Revert this commit to restore V6. Physical validation and alignment with audio timestamps still required.

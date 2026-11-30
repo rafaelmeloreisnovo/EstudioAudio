@@ -101,6 +101,10 @@ public final class WavePhysicsLabActivity extends Activity implements SensorEven
         Button mic = button("Amostrar espectro local (microfone, 4096 amostras)");
         mic.setOnClickListener(v -> sampleMic());
         root.addView(mic);
+        Button session = button("Aferição conjunta: WAV + 3 tomadas + espectro por janela");
+        session.setOnClickListener(v -> startActivity(new android.content.Intent(
+                this, WaveLabSessionActivity.class)));
+        root.addView(session);
         Button timbre = button("LAB TTS · timbre por Compartilhar WAV");
         timbre.setOnClickListener(v ->
                 startActivity(new android.content.Intent(
@@ -112,6 +116,9 @@ public final class WavePhysicsLabActivity extends Activity implements SensorEven
             show();
         });
         root.addView(simulateD);
+        Button environment = button("Modelo ambiental / eco (simulação manual)");
+        environment.setOnClickListener(v -> showEnvironmentModel());
+        root.addView(environment);
         Button export = button("Salvar observacoes em ZIPRAF");
         export.setOnClickListener(v -> exportZipraf());
         root.addView(export);
@@ -132,6 +139,42 @@ public final class WavePhysicsLabActivity extends Activity implements SensorEven
             }
         }
         show();
+    }
+
+    private void showEnvironmentModel() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(20, 8, 20, 8);
+        String[] labels={"Temperatura do ar °C","Umidade relativa %","Pressão hPa",
+                "Primeira chegada ms","Eco ms"};
+        String[] defaults={"20","50","1013.25","10","20"};
+        android.widget.EditText[] values=new android.widget.EditText[labels.length];
+        for(int i=0;i<labels.length;i++){
+            fields.addView(label(labels[i],14));
+            values[i]=new android.widget.EditText(this);
+            values[i].setSingleLine(true);
+            values[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            values[i].setText(defaults[i]); fields.addView(values[i]);
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("SIMULAÇÃO · não medição")
+                .setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Calcular",(dialog,which)->{
+                    String result;
+                    try {
+                        double[] x=new double[values.length];
+                        for(int i=0;i<x.length;i++)x[i]=Double.parseDouble(values[i].getText().toString());
+                        WaveLabCore.AirContext air=WaveLabCore.modeledAir(x[0],x[1],x[2]);
+                        if(air==null)throw new IllegalArgumentException("domínio T=0..50 C, RH>0..100%, P=700..1100 hPa");
+                        double path=WaveLabCore.modeledExcessPathM(x[3]/1000,x[4]/1000,air.drySoundMps);
+                        result="MODEL_ONLY / claim_allowed=false\nOrvalho C="+fmt(air.dewC)
+                                +"\nDensidade kg/m3="+fmt(air.densityKgM3)
+                                +"\nVelocidade ar seco m/s="+fmt(air.drySoundMps)
+                                +"\nExcesso de percurso m="+fmt(path)
+                                +"\nNão é distância 3D, SPL ou temperatura medida.";
+                    }catch(IllegalArgumentException e){ result="REVIEW_REQUIRED: "+e.getMessage(); }
+                    new android.app.AlertDialog.Builder(this).setTitle("Resultado modelado")
+                            .setMessage(result).setPositiveButton("Fechar",null).show();
+                }).show();
     }
 
     private TextView label(String text, int size) {

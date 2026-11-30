@@ -8,6 +8,8 @@ import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -20,6 +22,8 @@ import android.location.LocationManager;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.BatteryManager;
+import android.os.PowerManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -75,6 +79,8 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
     private int unsupportedSensors;
     private int omittedSensors;
     private long periodNs;
+    private long lastPowerQueryNs = -1;
+    private String powerStatus = "";
     private String lifecycle = "NOT_RUN";
     private String serviceState = "NOT_OBSERVED";
 
@@ -139,6 +145,15 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
         add("wifi.frequency", radio, text.t("group_wifi"), text.t("wifi_frequency"), "MHz");
         add("wifi.count", radio, text.t("group_wifi"), text.t("wifi_count"), "1");
         add("bluetooth.enabled", radio, text.t("group_bluetooth"), text.t("adapter_enabled"), "0/1");
+        String power = text.t("family_system"), powerGroup = "Battery / thermal (query context)";
+        add("power.battery_temp", power, powerGroup, "Battery temperature / temperatura da bateria", "C");
+        add("power.voltage", power, powerGroup, "Battery voltage / tensão", "mV");
+        add("power.level", power, powerGroup, "Battery level / carga", "%");
+        add("power.plugged", power, powerGroup, "Plugged / alimentação", "status");
+        add("power.current", power, powerGroup, "Current query / corrente", "uA");
+        add("power.thermal", power, powerGroup, "Android thermal status", "status");
+        add("power.screen", power, powerGroup, "Interactive screen / tela", "status");
+        add("power.saver", power, powerGroup, "Power saver / economia", "status");
         add("clock.elapsed_ms", text.t("family_system"), text.t("group_clock"), text.t("elapsed_time"), "ms");
         add("capability.servicemode", text.t("family_capabilities"), text.t("group_manufacturer"), text.t("servicemode_label"), "status");
         add("capability.tower_database", text.t("family_capabilities"), text.t("group_geographic"), text.t("tower_label"), "status");
@@ -216,12 +231,42 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
 
     public List<InstrumentSurveyModel.Item> inventory() { return new ArrayList<>(items); }
 
+    /** Selected sensor metadata, not verified component identity or measured tolerance. */
+    public String selectedSensorMetadata() {
+        StringBuilder out = new StringBuilder("schema,prefix,type,name,vendor,version,resolution,max_range,power_ma,min_delay_us,max_delay_us,reporting_mode,state\n");
+        for (SensorSource source : sensorSources) {
+            if (!wants(source.prefix)) continue;
+            Sensor s=source.sensor;
+            out.append("rafaelia.sensor-metadata/v1,").append(source.prefix).append(',')
+                    .append(s.getType()).append(',');
+            metadataField(out,s.getName()); out.append(','); metadataField(out,s.getVendor());
+            out.append(',').append(s.getVersion()).append(',').append(metadataNumber(s.getResolution()))
+                    .append(',').append(metadataNumber(s.getMaximumRange())).append(',')
+                    .append(metadataNumber(s.getPower())).append(',').append(s.getMinDelay())
+                    .append(',').append(s.getMaxDelay()).append(',').append(s.getReportingMode())
+                    .append(",ANDROID_DECLARED_NOT_DATASHEET_OR_CALIBRATION\n");
+        }
+        return out.toString();
+    }
+    private static String metadataNumber(float value) {
+        return Float.isFinite(value) && value >= 0 ? Float.toString(value) : "TOKEN_VAZIO";
+    }
+    private static void metadataField(StringBuilder out,String value) {
+        String v = safeName(value);
+        out.append('"');
+        if ("=+-@\t".indexOf(v.charAt(0)) >= 0) out.append('\'');
+        for(int i=0;i<v.length();i++){
+            char ch=v.charAt(i); if(ch=='"')out.append('"'); out.append(ch);
+        }
+        out.append('"');
+    }
+
     public String status() {
         return text.t("session") + ": " + text.state(lifecycle)
                 + "\n" + text.t("platform") + ": " + text.state(serviceState)
                 + "\n" + text.t("unsupported_count") + ": " + unsupportedSensors
                 + "\n" + text.t("omitted_count") + ": " + omittedSensors
-                + "\n" + text.t("public_limits");
+                + "\n" + text.t("public_limits") + powerStatus;
     }
 
     private boolean has(String permission) {
@@ -242,6 +287,7 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
         servingKey = null; wifiKey = null; cellChanged = false; wifiChanged = false;
         periodNs = periodUs * 1000L;
         currentSector = -1; poseNs = -1;
+        lastPowerQueryNs = -1; powerStatus = "";
         running = true; lifecycle = "FOREGROUND_RUNNING"; serviceState = "OBSERVING_SELECTED_ONLY";
         for (SensorSource source : sensorSources) {
             source.lastNs = -1;
@@ -299,6 +345,48 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
         if (wants("wifi.")) readWifi();
         if (wants("cell.")) readCell();
         if (wants("bluetooth.")) readBluetooth();
+        if (wants("power.")) readPower(now);
+    }
+
+    // Sticky battery data and instantaneous property queries have no public hardware timestamp.
+    // Preserve values for inspection, but do not train OBSERVED statistics or temporal slopes.
+    private void powerValue(String id, double value, StringBuilder report) {
+        if (!selected.contains(id)) return;
+        boolean valid = Double.isFinite(value);
+        emit(id, -1, value, Double.NaN, valid ? "QUERY_TIME_ONLY" : "VALUE_NOT_REPORTED");
+        report.append('\n').append(id).append('=')
+                .append(valid ? Double.toString(value) : "TOKEN_VAZIO")
+                .append(" [QUERY_TIME_ONLY]");
+    }
+
+    private void readPower(long now) {
+        if (lastPowerQueryNs >= 0 && now - lastPowerQueryNs < 1000000000L) return;
+        lastPowerQueryNs = now;
+        StringBuilder report = new StringBuilder("\nPOWER_CONTEXT: not ambient temperature; hardware timestamp unknown");
+        Intent battery = null;
+        try {
+            battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        } catch (SecurityException | IllegalArgumentException ignored) { }
+        int unknown = Integer.MIN_VALUE;
+        int temperature = battery == null ? unknown : battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, unknown);
+        int voltage = battery == null ? unknown : battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, unknown);
+        int level = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        int plugged = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+        powerValue("power.battery_temp", temperature == unknown ? Double.NaN : temperature / 10.0, report);
+        powerValue("power.voltage", voltage > 0 ? voltage : Double.NaN, report);
+        powerValue("power.level", level >= 0 && scale > 0 && level <= scale ? 100.0 * level / scale : Double.NaN, report);
+        powerValue("power.plugged", plugged >= 0 ? plugged : Double.NaN, report);
+        BatteryManager bm = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+        int current = unknown;
+        try { if (bm != null && selected.contains("power.current")) current = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW); }
+        catch (RuntimeException ignored) { }
+        powerValue("power.current", current == unknown ? Double.NaN : current, report);
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        powerValue("power.thermal", pm == null ? Double.NaN : pm.getCurrentThermalStatus(), report);
+        powerValue("power.screen", pm == null ? Double.NaN : pm.isInteractive() ? 1 : 0, report);
+        powerValue("power.saver", pm == null ? Double.NaN : pm.isPowerSaveMode() ? 1 : 0, report);
+        powerStatus = report.toString();
     }
 
     public void stop() {
