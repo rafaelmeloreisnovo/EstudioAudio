@@ -120,10 +120,34 @@ public final class WaveLabReferenceSpectrumTest {
         check(Double.isNaN(ratio[1]),"no source power no ratio");
     }
 
+    private static void lagTests() throws Exception {
+        short[] x=WaveLabReferencePcm.parse(WaveLabReferencePcm.generate(
+                WaveLabReferencePcm.Stimulus.WHITE,3,633,2048)).pcm;
+        int offset=5280;
+        short[] y=new short[x.length+48000];
+        for(int i=0;i<x.length;i++)y[i+731]=(short)(x[i]/2+19);
+        WaveLabWelchCore.LagResult r=WaveLabWelchCore.matchReference(x,y,offset,48000);
+        check(r.lagSamples==731,"known lag");
+        check(r.correlation>.999,"gain and offset invariance");
+        check(r.state.equals("MATCH_CANDIDATE_NOT_CALIBRATED"),"not a physical claim");
+        short[] twice=new short[y.length];
+        for(int i=0;i<x.length;i++){
+            twice[i+731]+=x[i]/3;
+            twice[i+1731]+=x[i]/3;
+        }
+        r=WaveLabWelchCore.matchReference(x,twice,offset,48000);
+        check(r.state.equals("MATCH_AMBIGUOUS_REVIEW_REQUIRED"),"two equal paths remain ambiguous");
+        check((r.lagSamples==731 && r.secondLagSamples==1731)||(r.lagSamples==1731 && r.secondLagSamples==731),"two candidates");
+        check(WaveLabWelchCore.matchReference(x,new short[y.length],offset,48000).lagSamples==-1,"silence not delay");
+        check(WaveLabWelchCore.matchReference(x,y,offset,48001).lagSamples==-1,"lag bound");
+        check(WaveLabWelchCore.matchReference(x,y,Integer.MAX_VALUE,10).lagSamples==-1,"offset bound");
+    }
+
     public static void main(String[] args) throws Exception {
         wavTests();
         spectrumTests();
         generatedTests();
+        lagTests();
         System.out.println("WAVELAB_REFERENCE_SPECTRUM_HOST_PASS_SCOPED assertions="+assertions);
         System.out.println("WAVELAB_ANDROID_PLAYBACK_CAPTURE=NOT_RUN");
         System.out.println("WAVELAB_ABSOLUTE_SPL=TOKEN_VAZIO");

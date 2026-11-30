@@ -433,6 +433,13 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
             WaveLabWelchCore.Result referenceSpectrum=WaveLabWelchCore.analyze(stimulus,stimulus.length);
             if(referenceSpectrum==null)throw new IllegalStateException("REFERENCE_SPECTRUM_UNAVAILABLE");
             double[] bandRatio=WaveLabWelchCore.bandPowerRatioDb(referenceSpectrum,spectrum);
+            // Restrict correlation to generated broadband references with known timing.
+            // Unknown/imported or periodic excitation must not masquerade as unique delay.
+            WaveLabWelchCore.LagResult lag=null;
+            if(referenceKind.startsWith("GENERATED_V1_WHITE ") ||
+                    referenceKind.startsWith("GENERATED_V1_BINARY_SEQUENCE ")){
+                lag=WaveLabWelchCore.matchReference(stimulus,pcm,SAMPLE_RATE/10+480,SAMPLE_RATE);
+            }
             String pcmHash=hex(digest.digest());
             String microphone=sourceName+"_"+micRouteAfter;
             String loudspeaker="TRACK_"+outRouteAfter;
@@ -509,6 +516,14 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
                         (Double.isFinite(bandRatio[b])?Double.toString(bandRatio[b]):"TOKEN_VAZIO")+"\n";
             }
             envelope+="BAND_RATIO=WHOLE_RECORD_DESCRIPTIVE_NOT_TRANSFER_FUNCTION\n";
+            envelope+="match_state="+(lag==null?"TOKEN_VAZIO_REFERENCE_NOT_QUALIFIED":lag.state)+"\n";
+            if(lag!=null){
+                envelope+="match_lag_samples="+(lag.lagSamples<0?"TOKEN_VAZIO":Integer.toString(lag.lagSamples))+"\n"+
+                        "match_correlation="+(Double.isFinite(lag.correlation)?Double.toString(lag.correlation):"TOKEN_VAZIO")+"\n"+
+                        "match_second_lag_samples="+(lag.secondLagSamples<0?"TOKEN_VAZIO":Integer.toString(lag.secondLagSamples))+"\n"+
+                        "match_second_correlation="+(Double.isFinite(lag.secondCorrelation)?Double.toString(lag.secondCorrelation):"TOKEN_VAZIO")+"\n";
+            }
+            envelope+="MATCH_DISTANCE=TOKEN_VAZIO_ELECTRONIC_LATENCY_UNCALIBRATED\n";
             try(FileOutputStream meta=new FileOutputStream(
                     new File(folder,role.name().toLowerCase(Locale.US)+"_"+
                             attemptId+"_receipt.txt"),true)) {
@@ -519,6 +534,7 @@ public final class WaveLabSessionActivity extends Activity implements SensorEven
                     "PCM_SHA256="+pcmHash+"\n"+
                     "PCM_FRAMES="+written+" (mono @48k)\n"+
                     "FFT_WELCH_WINDOWS="+spectrum.windowCount+"\n"+
+                    "MATCH="+(lag==null?"REFERENCE_NOT_QUALIFIED":lag.state)+"\n"+
                     "RECEIPT=APP_PRIVATE\n"+
                     "SOURCE_SYNC_AND_PA=NOT_CALIBRATED";
             if(trials.count()==3) {
