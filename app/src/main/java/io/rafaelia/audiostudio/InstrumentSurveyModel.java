@@ -286,6 +286,49 @@ public final class InstrumentSurveyModel {
         return out.toString();
     }
 
+    /**
+     * Audit queue for retained rejected observations. No numeric payload, no approvals.
+     * Same redaction boundary as raw/derived export. Counts cover retained rows only.
+     */
+    public synchronized String exportAuditCsv(boolean includeSensitive) {
+        StringBuilder out = new StringBuilder("schema,item,reason,count,review_route,state,claim_allowed\n");
+        java.util.TreeMap<String, Integer> countsByReason = new java.util.TreeMap<>();
+        for (int i = 1; i <= chunks.length; ++i) {
+            int index = (current + i) % chunks.length;
+            for (int j = 0; j < counts[index]; ++j) {
+                Row row = chunks[index][j];
+                if (!includeSensitive && sensitive(row.item.id)) continue;
+                if (row.quality.startsWith("ACCEPTED")) continue;
+                String key = row.item.id + "\u0000" + row.quality;
+                Integer count = countsByReason.get(key);
+                countsByReason.put(key, count == null ? 1 : count + 1);
+            }
+        }
+        for (java.util.Map.Entry<String, Integer> e : countsByReason.entrySet()) {
+            int split = e.getKey().indexOf('\0');
+            String id = e.getKey().substring(0, split);
+            String reason = e.getKey().substring(split + 1);
+            out.append("rafaelia.instrument-audit/v1,");
+            csv(out, id); out.append(','); csv(out, reason);
+            out.append(',').append(e.getValue()).append(',').append(reviewRoute(reason))
+                    .append(",REVIEW_REQUIRED,false\n");
+        }
+        return out.toString();
+    }
+
+    private static String reviewRoute(String reason) {
+        if (reason.contains("PERMISSION") || reason.contains("NOT_PUBLIC_API")
+                || reason.contains("PROTECTED")) return "PLATFORM_AUTHORITY";
+        if (reason.contains("MOCK")) return "SYNTHETIC_ISOLATION";
+        if (reason.contains("TIMESTAMP") || reason.contains("STALE")
+                || reason.contains("SOURCE_OUT_OF_ORDER") || reason.contains("SOURCE_IN_FUTURE")
+                || reason.contains("DUPLICATE") || reason.contains("QUERY_TIME_ONLY")) return "CLOCK_PROVENANCE";
+        if (reason.contains("ACCURACY") || reason.contains("UNRELIABLE")
+                || reason.contains("NUMERIC_RANGE")) return "METROLOGY";
+        if (reason.contains("HANDOVER") || reason.contains("CONTEXT_CHANGED")) return "CONTEXT_IDENTITY";
+        return "INSTRUMENT_CAPABILITY";
+    }
+
     public synchronized String configurationCsv() {
         return "schema,window_ms,rows_per_window,retained_windows,min_samples,max_age_ms,max_location_accuracy_m,registered_items,retained_rows,rotations,evicted_rows,summary_scope\n"
                 + "rafaelia.instrument-config/v1," + config.windowMs + ',' + config.maxRows + ','

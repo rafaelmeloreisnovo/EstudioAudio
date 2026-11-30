@@ -289,21 +289,24 @@ public final class InstrumentSurveyActivity extends Activity {
                 try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
                     if (stream == null) throw new java.io.IOException("stream");
                     RfaStoredZip zip = new RfaStoredZip(stream);
-                    zip.add("00_manifest.txt", (meta + "sensitive_location_radio=" + include
+                    InstrumentEvidenceIndex index = new InstrumentEvidenceIndex();
+                    index.add(zip, "00_manifest.txt", (meta + "sensitive_location_radio=" + include
                             + "\nraw_retention=BOUNDED_RING_OLDER_ROWS_EVICTED\nsummary_scope=SESSION_ACCEPTED_SAMPLES"
-                            + "\nintegrity=CRC32_NOT_AUTHENTICITY\nclaim_allowed=false\n").getBytes(StandardCharsets.UTF_8));
-                    zip.add("01_configuration.csv", frozen.configurationCsv().getBytes(StandardCharsets.UTF_8));
-                    zip.add("10_samples.csv", frozen.exportCsv(include).getBytes(StandardCharsets.UTF_8));
-                    zip.add("20_learning.csv", frozen.exportSummaryCsv(include).getBytes(StandardCharsets.UTF_8));
-                    zip.add("21_temporal.csv", frozen.exportTemporalCsv(include).getBytes(StandardCharsets.UTF_8));
+                            + "\nintegrity=CRC32_PLUS_MEMBER_SHA256_NOT_AUTHENTICITY\nclaim_allowed=false\n").getBytes(StandardCharsets.UTF_8));
+                    index.add(zip, "01_configuration.csv", frozen.configurationCsv().getBytes(StandardCharsets.UTF_8));
+                    index.add(zip, "10_samples.csv", frozen.exportCsv(include).getBytes(StandardCharsets.UTF_8));
+                    index.add(zip, "20_learning.csv", frozen.exportSummaryCsv(include).getBytes(StandardCharsets.UTF_8));
+                    index.add(zip, "21_temporal.csv", frozen.exportTemporalCsv(include).getBytes(StandardCharsets.UTF_8));
+                    index.add(zip, "22_audit_queue.csv", frozen.exportAuditCsv(include).getBytes(StandardCharsets.UTF_8));
                     File[] past = historyFiles();
                     for (int i = 0; i < Math.min(8, past.length); i++) {
                         if (past[i].length() > 2 * 1024 * 1024) throw new java.io.IOException("history_limit");
-                        zip.add("history_" + i + ".csv", Files.readAllBytes(past[i].toPath()));
+                        index.add(zip, "history_" + i + ".csv", Files.readAllBytes(past[i].toPath()));
                         File metadata = new File(past[i].getParentFile(), past[i].getName() + ".txt");
                         if (!metadata.isFile() || metadata.length() > 65536) throw new java.io.IOException("history_provenance_missing_or_limit");
-                        zip.add("history_" + i + ".txt", Files.readAllBytes(metadata.toPath()));
+                        index.add(zip, "history_" + i + ".txt", Files.readAllBytes(metadata.toPath()));
                     }
+                    index.finish(zip);
                     zip.finish();
                 }
                 values.clear(); values.put(MediaStore.MediaColumns.IS_PENDING, 0);

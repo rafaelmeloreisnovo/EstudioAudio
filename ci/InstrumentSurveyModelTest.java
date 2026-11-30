@@ -207,8 +207,24 @@ public final class InstrumentSurveyModelTest {
         check(csv(gap.exportTemporalCsv(false)).size() == 1, "no slope over a gap beyond policy");
     }
 
+    private static void auditVectors() {
+        InstrumentSurveyModel m = model(32, 1);
+        m.register(item("location.latitude"));
+        sample(m, "sensor.0.x", 100, -1, 1, Double.NaN, -1, "QUERY_TIME_ONLY");
+        sample(m, "sensor.0.x", 200, -1, 1, Double.NaN, -1, "QUERY_TIME_ONLY");
+        sample(m, "sensor.0.x", 300, 300, 1, Double.NaN, -1, "OBSERVED");
+        sample(m, "location.latitude", 400, 400, -23, 1, -1, "MOCK_LOCATION");
+        List<List<String>> rows = csv(m.exportAuditCsv(false));
+        check(rows.size() == 2, "audit redaction and aggregation");
+        check(rows.get(1).get(3).equals("2"), "query-time count");
+        check(rows.get(1).get(4).equals("CLOCK_PROVENANCE"), "clock audit route");
+        check(rows.get(1).get(5).equals("REVIEW_REQUIRED") && rows.get(1).get(6).equals("false"), "not approved");
+        check(m.exportAuditCsv(true).contains("SYNTHETIC_ISOLATION"), "mock review route");
+        check(!m.exportAuditCsv(false).contains("location.latitude"), "no sensitive identifier by default");
+    }
+
     public static void main(String[] args) {
-        configVectors(); ringAndStatistics(); qualityVectors(); exportVectors(); temporalVectors();
+        configVectors(); ringAndStatistics(); qualityVectors(); exportVectors(); temporalVectors(); auditVectors();
         System.out.println("INSTRUMENT_SURVEY_MODEL_HOST=PASS assertions=" + assertions);
         System.out.println("INSTRUMENT_SURVEY_PHYSICAL_DEVICE=NOT_RUN");
     }
