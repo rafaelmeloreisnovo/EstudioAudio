@@ -36,12 +36,13 @@ final class AudioPipeline {
         final long gatedBlocks;
         final long truePeakBeforeQ16;
         final long truePeakAfterQ16;
+        final long predictedTruePeakAfterQ16;
         final long samplePeakBeforeQ16;
         final long[] spectrum;
 
         MasterResult(File pcmFile, long gainQ30, long relativeGateBlockQ36,
                      long gatedBlocks, long truePeakBeforeQ16,
-                     long truePeakAfterQ16, long samplePeakBeforeQ16,
+                     long truePeakAfterQ16, long predictedTruePeakAfterQ16, long samplePeakBeforeQ16,
                      long[] spectrum) {
             this.pcmFile = pcmFile;
             this.gainQ30 = gainQ30;
@@ -49,6 +50,7 @@ final class AudioPipeline {
             this.gatedBlocks = gatedBlocks;
             this.truePeakBeforeQ16 = truePeakBeforeQ16;
             this.truePeakAfterQ16 = truePeakAfterQ16;
+            this.predictedTruePeakAfterQ16 = predictedTruePeakAfterQ16;
             this.samplePeakBeforeQ16 = samplePeakBeforeQ16;
             this.spectrum = spectrum;
         }
@@ -198,12 +200,24 @@ final class AudioPipeline {
             applyGainPass(stage, output, channels, gainQ30);
 
             long predictedTruePeak = multiplyQ30(meter[2], gainQ30);
+            // Quantization and saturation occur in applyGainPass. Measure the written PCM,
+            // not the predicted gain product. This is the existing digital estimator,
+            // not physical SPL nor an assertion about the subsequently encoded Opus.
+            NativeDsp.nativeMeterReset(channels, 0L);
+            meterPass(output, channels, null);
+            long[] finalMeter = new long[4];
+            NativeDsp.nativeMeterResult(finalMeter);
+            if (finalMeter[2] < 0 || finalMeter[3] < 0)
+                throw new IOException("MASTER_PCM_METER_INVALID");
+            if (finalMeter[2] > NativeDsp.TRUE_PEAK_MINUS_1DB_Q16)
+                throw new IOException("MASTER_PCM_CEILING_REVIEW_REQUIRED");
             return new MasterResult(
                     output,
                     gainQ30,
                     relativeGate,
                     meter[1],
                     meter[2],
+                    finalMeter[2],
                     predictedTruePeak,
                     meter[3],
                     spectrum);
@@ -229,6 +243,7 @@ final class AudioPipeline {
             throws IOException {
         byte[] bytes = new byte[channels == 2 ? 8192 : 4096];
         short[] samples = new short[bytes.length / 2];
+        long[] blockSpectrum = spectrum == null ? null : new long[16];
 
         try (FileInputStream in = new FileInputStream(input)) {
             int carry = 0;
@@ -244,12 +259,15 @@ final class AudioPipeline {
                     int count = bytesToSamples(bytes, aligned, samples);
                     NativeDsp.nativeMeterPush(samples, count, channels);
 
-                    long[] blockSpectrum = new long[16];
-                    NativeDsp.nativeSpectrum(
-                            samples, count, channels, blockSpectrum);
-                    for (int i = 0; i < spectrum.length; i++) {
-                        spectrum[i] = saturatingAdd(
-                                spectrum[i], blockSpectrum[i]);
+                    if (blockSpectrum != null) {
+                        // Reset reused storage: JNI must never leave a stale band's energy.
+                        java.util.Arrays.fill(blockSpectrum, 0L);
+                        NativeDsp.nativeSpectrum(
+                                samples, count, channels, blockSpectrum);
+                        for (int i = 0; i < spectrum.length; i++) {
+                            spectrum[i] = saturatingAdd(
+                                    spectrum[i], blockSpectrum[i]);
+                        }
                     }
                 }
 

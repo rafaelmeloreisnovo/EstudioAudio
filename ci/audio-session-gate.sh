@@ -25,6 +25,11 @@ grep -Fq 'captureFailed = true;' "$engine" || fail 'CAPTURE_IO_FAILURE_NOT_RECOR
 grep -Fq 'PLAYBACK_BLOCKED — capture, calibration, proof or master active' "$main" || fail 'PLAYBACK_CALIBRATION_COLLISION'
 grep -Fq 'PROOF_BLOCKED — audio session is still active' "$main" || fail 'PROOF_OVERLAP_NOT_GATED'
 
+pipeline='app/src/main/java/io/rafaelia/audiostudio/AudioPipeline.java'
+grep -Fq 'meterPass(output, channels, null);' "$pipeline" || fail 'FINAL_PCM_NOT_MEASURED'
+grep -Fq 'MASTER_PCM_CEILING_REVIEW_REQUIRED' "$pipeline" || fail 'FINAL_PCM_CEILING_NOT_GATED'
+grep -Fq 'OPUS_TRUE_PEAK=NOT_MEASURED' "$main" || fail 'PCM_OPUS_CLAIM_CONFLATED'
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 javac -encoding UTF-8 -d "$tmp" "$policy" native/tests/AudioProcessingGateSmoke.java

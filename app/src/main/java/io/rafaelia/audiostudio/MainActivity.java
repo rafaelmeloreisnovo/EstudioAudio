@@ -1163,7 +1163,8 @@ public final class MainActivity extends Activity {
                     status.setText(
                             "MASTER GENERATED · " + targetLabel +
                             "\ngain=" + gainPct + "% · gated_blocks=" + result.gatedBlocks +
-                            " · estimated_true_peak=" + tpPermille + "‰ FS" +
+                            " · PCM_true_peak_estimator=" + tpPermille + "‰ FS" +
+                            "\nOPUS_TRUE_PEAK=NOT_MEASURED" +
                             "\nOgg/Opus=" + finalOutputUri +
                             "\nEXTERNAL_STANDARD_AUDIT=NOT_AUDITED");
                 });
