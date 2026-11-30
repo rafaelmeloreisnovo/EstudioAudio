@@ -95,6 +95,7 @@ final class ControlledWaveStudy {
                 String key=e.group+"|"+e.key+"|"+e.unit+"|"+e.phase+"|"+control;
                 if(!emitted.add(key))continue;
                 double sum=0,min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;int n=0,pos=0,neg=0;
+                String matchedInput=null,matchedOutput=null;boolean routeMismatch=false;
                 for(int block=0;block<REPEATS;block++){
                     Effect target=null,baseline=null;
                     for(Effect x:effects){
@@ -104,10 +105,13 @@ final class ControlledWaveStudy {
                     if(target==null||baseline==null||!java.util.Objects.equals(target.input,baseline.input)||
                        (control!=Group.QUIET&&!java.util.Objects.equals(target.output,baseline.output)))continue;
                     double d=target.value-baseline.value;if(!Double.isFinite(d))continue;
+                    if(n==0){matchedInput=target.input;matchedOutput=target.output;}
+                    else if(!java.util.Objects.equals(matchedInput,target.input)||!java.util.Objects.equals(matchedOutput,target.output)){routeMismatch=true;continue;}
                     sum+=d;min=Math.min(min,d);max=Math.max(max,d);n++;if(d>0)pos++;else if(d<0)neg++;
                 }
                 b.append(e.group).append(',').append(e.key).append(',').append(e.unit).append(',').append(e.phase).append("_MINUS_").append(control).append(',').append(n).append(',');
-                if(n<2)b.append("TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,INSUFFICIENT_INDEPENDENT_BLOCKS\n");
+                if(routeMismatch)b.append("TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,BLOCK_ROUTE_MISMATCH\n");
+                else if(n<2)b.append("TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,INSUFFICIENT_INDEPENDENT_BLOCKS\n");
                 else b.append(sum/n).append(',').append(min).append(',').append(max).append(',').append(pos==n?"POSITIVE":neg==n?"NEGATIVE":pos==0&&neg==0?"ZERO":"MIXED").append(",DESCRIPTIVE_NOT_INFERENCE\n");
             }
         }
