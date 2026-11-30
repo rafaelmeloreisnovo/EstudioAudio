@@ -209,6 +209,7 @@ final class AudioRecorderEngine {
                 observer=new LiveWaveEvidence(receipt);waveEvidence=observer;instrumentation="OBSERVING_SAME_PCM";
             }catch(IOException|RuntimeException e){instrumentation="TOKEN_VAZIO_INSTRUMENTATION_IO";}
             long nextRouteNs=0;
+            String lastReceiptRoute=null;
             try (FileOutputStream out = new FileOutputStream(output, false)) {
             while (running) {
                 int n = recorder.read(samples, 0, samples.length,
@@ -252,13 +253,17 @@ final class AudioRecorderEngine {
                     try{activeRoute=AudioRouteInventory.active(recorder);}catch(RuntimeException e){activeRoute="TOKEN_VAZIO_ROUTE_QUERY";}
                     nextRouteNs=now+1_000_000_000L;
                 }
-                if(observer!=null)try{observer.accept(samples,bytes,n,now);}
+                if(observer!=null)try{
+                    if(!activeRoute.equals(lastReceiptRoute)){observer.noteRoute(sampleCount-n,now,activeRoute);lastReceiptRoute=activeRoute;}
+                    observer.accept(samples,bytes,n,now);
+                }
                     catch(IOException|RuntimeException e){observer=null;instrumentation="TOKEN_VAZIO_INSTRUMENTATION_IO";}
             }
             out.flush();
             }
             if(observer!=null && !captureFailed && sampleCount>0){
-                observer.finish(activeRoute);instrumentation="STREAM_RECEIPT_WRITTEN";waveComplete=true;
+                try{observer.finish(activeRoute);instrumentation="STREAM_RECEIPT_WRITTEN";waveComplete=true;}
+                catch(IOException|RuntimeException e){instrumentation="TOKEN_VAZIO_RECEIPT_FINISH";waveComplete=false;}
             }
         } catch (IOException | RuntimeException error) {
             captureFailed = true;

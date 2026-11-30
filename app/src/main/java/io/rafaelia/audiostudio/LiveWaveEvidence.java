@@ -30,7 +30,7 @@ final class LiveWaveEvidence {
     }
     Frame latest(){return latest;}
     void accept(short[] pcm, byte[] bytes, int count, long ns) throws IOException {
-        if(finished || count<=0 || count>pcm.length || count>bytes.length/2)
+        if(finished || pcm==null || bytes==null || count<=0 || count>pcm.length || count>bytes.length/2)
             throw new IllegalArgumentException("invalid PCM block");
         hash.update(bytes,0,count*2);
         for(int i=0;i<count;i++){
@@ -50,6 +50,10 @@ final class LiveWaveEvidence {
                 latest=new Frame(total,ns,bands,p,r,rails); used=0;
             }
         }
+    }
+    void noteRoute(long sample,long ns,String route)throws IOException{
+        if(finished||sample<0||sample!=total)throw new IllegalArgumentException("invalid route coordinate");
+        sink.write("# route_observation;sample="+sample+";observed_ns="+ns+";route="+route.replace('\n',' ').replace('\r',' ')+"\n");
     }
     void finish(String route) throws IOException {
         if(finished)throw new IllegalStateException("already finished");
