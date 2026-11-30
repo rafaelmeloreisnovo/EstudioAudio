@@ -198,6 +198,24 @@ public final class InstrumentSurveyModel {
                 || id.startsWith("cell.") || id.startsWith("wifi.") || id.startsWith("bluetooth.");
     }
 
+    /** Numeric phase summaries with exact item/sector identity; no categorical averages. */
+    static final class StudyMetric {
+        final String key,unit;final long n;final double mean;
+        StudyMetric(String key,String unit,long n,double mean){this.key=key;this.unit=unit;this.n=n;this.mean=mean;}
+    }
+    synchronized java.util.List<StudyMetric> studyMetrics() {
+        java.util.List<StudyMetric> out=new java.util.ArrayList<>();
+        for(int i=0;i<itemCount;i++){
+            Registered entry=items[i];if(categorical(entry.item))continue;
+            for(int k=0;k<SECTORS;k++){
+                Summary v=entry.sectors[k];if(v.accepted==0)continue;
+                String key=entry.item.id+"@sector"+(k-1);
+                out.add(new StudyMetric(key,entry.item.unit,v.accepted,v.mean));
+            }
+        }
+        return out;
+    }
+
     private static boolean categorical(Item item) {
         return item.unit.equals("id") || item.unit.equals("status");
     }

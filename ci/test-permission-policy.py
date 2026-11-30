@@ -30,7 +30,7 @@ def validate(text):
     app = root.find('application')
     if app is None or app.get(A+'allowBackup') != 'false':
         raise ValueError('backup protection lost')
-    for activity in ('.WavePhysicsLabActivity', '.InstrumentSurveyActivity'):
+    for activity in ('.WavePhysicsLabActivity', '.InstrumentSurveyActivity', '.ControlledWaveStudyActivity'):
         lab = next((a for a in app.findall('activity') if a.get(A+'name') == activity), None)
         if lab is None or lab.get(A+'exported') != 'false':
             raise ValueError('lab export protection lost: ' + activity)

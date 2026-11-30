@@ -382,7 +382,7 @@ public final class MainActivity extends Activity {
         audioHardware=new TextView(this);audioHardware.setTextColor(Color.rgb(188,200,209));audioHardware.setTextSize(12f);box.addView(audioHardware);
         liveMode=new Spinner(this);
         ArrayAdapter<String> modes=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
-                new String[]{"WaveLab · espectro ao vivo","Boca 3D · metáfora do envelope","Voz × corpo · filamentos","Somente painel"});
+                new String[]{"Áudio · espectro ao vivo","Boca 3D · metáfora do envelope","Voz × corpo · filamentos","Somente painel","WaveLab · experimento controlado","Instrumentos · sensores e rádios"});
         modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);liveMode.setAdapter(modes);box.addView(liveMode,box.indexOfChild(studioWorkspaceView));
         liveWaveLab=new WaveLabPlotView(this);liveWaveLab.setSpectralOnly();box.addView(liveWaveLab,new LinearLayout.LayoutParams(-1,dp(220)));
         liveMouth=new LiveMouthView(this);liveMouth.setVisibility(View.GONE);box.addView(liveMouth,new LinearLayout.LayoutParams(-1,dp(180)));
@@ -414,8 +414,19 @@ public final class MainActivity extends Activity {
 
 
         voiceBodyToggle.setVisibility(View.GONE);
+        Button openLayer=button("Abrir módulo selecionado");
+        openLayer.setVisibility(View.GONE);box.addView(openLayer,box.indexOfChild(studioWorkspaceView));
+        openLayer.setOnClickListener(v->{
+            if(recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning||playback.isPlaying()){
+                status.setText("Finalize a sessão atual antes de abrir outro módulo.");return;
+            }
+            guide.stop();
+            if(liveMode.getSelectedItemPosition()==4)startActivity(new Intent(this,ControlledWaveStudyActivity.class));
+            else if(liveMode.getSelectedItemPosition()==5)startActivity(new Intent(this,InstrumentSurveyActivity.class));
+        });
         liveMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
+                openLayer.setVisibility(pos>=4?View.VISIBLE:View.GONE);
                 liveWaveLab.setVisibility(pos==0?View.VISIBLE:View.GONE);
                 liveMouth.setVisibility(pos==1?View.VISIBLE:View.GONE);
                 voiceBodyToggle.setVisibility(pos==2?View.VISIBLE:View.GONE);
