@@ -1,0 +1,8 @@
+# Context model and sensor metadata V4
+Parent 65c459d934d4a57b3fa1f0c5b6a7bf00d5b69e22. State SOURCE_CANDIDATE; claim_allowed=false.
+SPDX-License-Identifier: LicenseRef-RAFCODE-Research-Commercial-0.1
+
+- Existing Wave Lab numerical core now provides bounded Magnus dew point, ideal moist-air density, approximate dry-air sound speed, parameterized thermal balance and relative excess acoustic path. Input domain explicit; no claim of full moist-air acoustics or calibrated temperature estimation. The UI provides a manual simulation, separate from physical acquisition/export. No mock-provider injection. Common electronic offset cancels only for arrivals sharing the same chain; one excess path does not locate a reflector.
+- Existing instrument selector exports selected sensor Android metadata (name/vendor/version, reported resolution, maximum range, nominal power, delay, reporting mode) only through explicit sensitive export. Not a verified manufacturer part number, actual sample rate, accuracy or independent calibration. No serials or hidden APIs. Entry included in SHA member index.
+- Existing WaveLabCore host tests extended: reference vectors, saturation, invalid domain, thermal ambiguity, common-delay invariance. Android compilation and physical use require matching receipts. No new permissions/dependency/workflow/ABI. Rollback: revert this commit only.
+- Reference routes: Android Sensor API https://developer.android.com/reference/android/hardware/Sensor ; prior V2 thermal contract; prior Wave Lab geometric model. Models are engineering approximations, not compliance certification.

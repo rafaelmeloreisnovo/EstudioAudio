@@ -231,6 +231,36 @@ public final class InstrumentSurveyCollector implements SensorEventListener, Loc
 
     public List<InstrumentSurveyModel.Item> inventory() { return new ArrayList<>(items); }
 
+    /** Selected sensor metadata, not verified component identity or measured tolerance. */
+    public String selectedSensorMetadata() {
+        StringBuilder out = new StringBuilder("schema,prefix,type,name,vendor,version,resolution,max_range,power_ma,min_delay_us,max_delay_us,reporting_mode,state\n");
+        for (SensorSource source : sensorSources) {
+            if (!wants(source.prefix)) continue;
+            Sensor s=source.sensor;
+            out.append("rafaelia.sensor-metadata/v1,").append(source.prefix).append(',')
+                    .append(s.getType()).append(',');
+            metadataField(out,s.getName()); out.append(','); metadataField(out,s.getVendor());
+            out.append(',').append(s.getVersion()).append(',').append(metadataNumber(s.getResolution()))
+                    .append(',').append(metadataNumber(s.getMaximumRange())).append(',')
+                    .append(metadataNumber(s.getPower())).append(',').append(s.getMinDelay())
+                    .append(',').append(s.getMaxDelay()).append(',').append(s.getReportingMode())
+                    .append(",ANDROID_DECLARED_NOT_DATASHEET_OR_CALIBRATION\n");
+        }
+        return out.toString();
+    }
+    private static String metadataNumber(float value) {
+        return Float.isFinite(value) && value >= 0 ? Float.toString(value) : "TOKEN_VAZIO";
+    }
+    private static void metadataField(StringBuilder out,String value) {
+        String v = safeName(value);
+        out.append('"');
+        if ("=+-@\t".indexOf(v.charAt(0)) >= 0) out.append('\'');
+        for(int i=0;i<v.length();i++){
+            char ch=v.charAt(i); if(ch=='"')out.append('"'); out.append(ch);
+        }
+        out.append('"');
+    }
+
     public String status() {
         return text.t("session") + ": " + text.state(lifecycle)
                 + "\n" + text.t("platform") + ": " + text.state(serviceState)

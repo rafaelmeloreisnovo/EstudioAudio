@@ -52,7 +52,7 @@ public final class InstrumentSurveyActivity extends Activity {
     private Button start, stop, export;
     private boolean running, writing;
     private long deadline;
-    private String sessionMeta = "", lastArchive = "";
+    private String sessionMeta = "", lastArchive = "", sensorMetadata = "";
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
@@ -198,6 +198,7 @@ public final class InstrumentSurveyActivity extends Activity {
             running = true; deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
             setRunning(true);
             collector.start(selection, 1000000 / hz);
+            sensorMetadata = collector.selectedSensorMetadata();
             handler.post(tick);
         } catch (RuntimeException error) {
             running = false; collector.stop(); setRunning(false);
@@ -273,6 +274,7 @@ public final class InstrumentSurveyActivity extends Activity {
         if (running || writing || model == null) { dashboard.setText(text.t("stop_before_export")); return; }
         final InstrumentSurveyModel frozen = model;
         final boolean include = sensitive.isChecked();
+        final String selectedMetadata = sensorMetadata;
         final String meta = include ? sessionMeta : sessionMeta.replaceAll("(?m)^site_label=.*$", "site_label=REDACTED");
         writing = true; setRunning(false);
         new Thread(() -> {
@@ -298,6 +300,7 @@ public final class InstrumentSurveyActivity extends Activity {
                     index.add(zip, "20_learning.csv", frozen.exportSummaryCsv(include).getBytes(StandardCharsets.UTF_8));
                     index.add(zip, "21_temporal.csv", frozen.exportTemporalCsv(include).getBytes(StandardCharsets.UTF_8));
                     index.add(zip, "22_audit_queue.csv", frozen.exportAuditCsv(include).getBytes(StandardCharsets.UTF_8));
+                    if (include) index.add(zip, "23_sensor_metadata.csv", selectedMetadata.getBytes(StandardCharsets.UTF_8));
                     File[] past = historyFiles();
                     for (int i = 0; i < Math.min(8, past.length); i++) {
                         if (past[i].length() > 2 * 1024 * 1024) throw new java.io.IOException("history_limit");
