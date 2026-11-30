@@ -9,7 +9,7 @@
 - freestanding core dependency gates;
 - public C ABI manifest;
 - installed APK SHA-256 in evidence bundle;
-- Android permission surface limited to `RECORD_AUDIO` and `ACCESS_NETWORK_STATE` in the current profile;
+- Android permission surface bounded by the seven-permission V4 profile: microphone, network metadata, paired foreground location, cached Wi-Fi metadata and version-gated Bluetooth adapter access; no INTERNET or background location;
 - microphone permission requested only from an explicit audio action;
 - accelerometer/magnetometer μ∆ observation starts only from the explicit `★ VALIDAR + ZIPRAF` action;
 - current sensor probes use a bounded time/sample window and do not request `HIGH_SAMPLING_RATE_SENSORS`.
@@ -44,4 +44,4 @@ EXTERNAL_STANDARD_AUDIT = NOT_AUDITED
 
 Security findings should be documented with source, reproduction conditions and evidence rather than speculative severity.
 
-Operational permission details and the fail-closed gate are defined in `SENSOR_PERMISSION_MATRIX_V3.md`.
+Operational permission details and the fail-closed gate are defined in `SENSOR_PERMISSION_MATRIX_V4.md`; V3 is historical. Foreground location/Bluetooth permissions are requested only via the explicit, selected feature path; no active scan or radio mutation. Physical permission-flow proof remains separate.

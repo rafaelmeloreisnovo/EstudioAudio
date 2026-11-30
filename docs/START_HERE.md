@@ -20,6 +20,10 @@
 
 > **Latest P0 operations (2026-10-08):** [Provider enforcement + audio session + freestanding hardening](ROADMAPS_IA_HUMANOS/P0_PROVIDER_AUDIO_FREESTANDING_HOTFIX_20261008.md). This is a change-route memo; its CI and physical gates remain separate from historical executed receipts below.
 
+## 2026-11-30 — branch reconciliation
+
+[Branch reconciliation receipt](receipts/BRANCH_RECONCILIATION_20261130.md): source/ancestry audit, superseded branches, residual PCM and attestation gates. This is not a physical or release claim.
+
 ## 1. What this is
 
 Rafaelia Audio Studio is an Android audio workstation and measurement research platform with a narrow Android edge and authorial fixed-point freestanding C cores.
@@ -118,7 +122,7 @@ The GitHub license detector currently reports `NOASSERTION` because the reposito
 ## System / origin / signing
 
 - `AUTHORIAL_BINARY_ORIGIN_V1.md` — project/platform/toolchain/generated binary boundary.
-- `SENSOR_PERMISSION_MATRIX_V3.md` — current minimal permission policy and fail-closed sensor gate.
+- `SENSOR_PERMISSION_MATRIX_V4.md` — current seven-permission policy and fail-closed sensor gate; V3 retained as historical.
 - `SENSOR_PERMISSION_MATRIX_V2.md` — retained historical predecessor; not current operational guidance.
 - `SIGNED_RELEASE_V1.md` — real signing, certificate verification and public receipt.
 
