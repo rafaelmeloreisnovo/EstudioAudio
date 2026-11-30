@@ -9,6 +9,8 @@ package io.rafaelia.audiostudio;
 
 import android.Manifest;
 import android.app.Activity;
+import android.media.AudioDeviceInfo;
+import android.widget.AdapterView;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -72,6 +74,13 @@ public final class MainActivity extends Activity {
     private boolean voiceBodyActive;
     private final long[] voiceBodySpectrum = new long[16];
     private final short[] liveWave = new short[512];
+    private WaveLabPlotView liveWaveLab;
+    private LiveMouthView liveMouth;
+    private Spinner liveMode, inputRoute, outputRoute;
+    private TextView audioHardware;
+    private AudioDeviceInfo[] inputDevices,outputDevices;
+    private File lastLiveReceipt;
+    private File lastLiveRaw;
 
     private AudioRecorderEngine recorder;
     private File recordedPcm;
@@ -111,10 +120,15 @@ public final class MainActivity extends Activity {
             AudioRecorderEngine.CaptureStats capture = recorder.getStats();
             int peakPct = (int) ((long) capture.peak * 100L / 32768L);
             int rmsPct = (int) ((long) capture.rms * 100L / 32768L);
-            status.setText(
-                    "RECORDING · 48 kHz PCM16 · " + capture.source +
-                    "\nPeak " + peakPct + "% FS · RMS " + rmsPct +
-                    "% FS · clipped " + capture.clipped);
+            status.setText("GRAVANDO · PCM16 mono · 48 kHz · " + capture.source +
+                    "\nPico de amostra " + peakPct + "% FS · RMS acumulado " + rmsPct +
+                    "% FS · amostras nos limites PCM16 " + capture.clipped +
+                    "\nEntrada efetiva: " + recorder.activeRoute() + "\nWaveLab: " + recorder.instrumentationState());
+            LiveWaveEvidence.Frame frame=recorder.waveFrame();
+            if(frame!=null){
+                if(liveWaveLab!=null&&liveWaveLab.getVisibility()==View.VISIBLE)liveWaveLab.setSpectrum(frame.bands);
+                if(liveMouth!=null&&liveMouth.getVisibility()==View.VISIBLE)liveMouth.update(frame.rmsFs);
+            }
             if (studioWorkspaceView != null) {
                 int liveCount = recorder.copyLatest(liveWave);
                 studioWorkspaceView.setCaptureStats(
@@ -208,7 +222,8 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        TextView profileLabel = sectionLabel("PROCESSING PROFILE");
+        buildLiveStudio(box);
+        TextView profileLabel = sectionLabel("PERFIL DE PROCESSAMENTO · não é classificação de qualidade");
         box.addView(profileLabel);
 
         profileSpinner = new Spinner(this);
@@ -359,6 +374,113 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(150)));
     }
 
+
+    private void buildLiveStudio(LinearLayout box) {
+        box.addView(sectionLabel("ESTÚDIO AO VIVO · WaveLab acompanha REC"));
+        audioHardware=new TextView(this);audioHardware.setTextColor(Color.rgb(188,200,209));audioHardware.setTextSize(12f);box.addView(audioHardware);
+        liveMode=new Spinner(this);
+        ArrayAdapter<String> modes=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+                new String[]{"WaveLab · espectro ao vivo","Boca 2.5D · metáfora do envelope","Voz × corpo · filamentos","Somente painel"});
+        modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);liveMode.setAdapter(modes);box.addView(liveMode);
+        liveWaveLab=new WaveLabPlotView(this);box.addView(liveWaveLab,new LinearLayout.LayoutParams(-1,dp(220)));
+        liveMouth=new LiveMouthView(this);liveMouth.setVisibility(View.GONE);box.addView(liveMouth,new LinearLayout.LayoutParams(-1,dp(180)));
+        box.addView(sectionLabel("VOICE × BODY · CAMPO VIBROACÚSTICO EXPERIMENTAL"));
+        voiceBodyToggle = button("▶ Observar voz + movimento (durante REC)");
+        voiceBodyToggle.setOnClickListener(v -> {
+            if (voiceBodyActive) {
+                stopVoiceBodyObservation();
+                return;
+            }
+            if (recorder == null || processingGate.busy() || calibrationRunning ||
+                    evidenceRunning) {
+                status.setText("VOICE_BODY_BLOCKED · iniciar REC primeiro; sem segunda captura");
+                return;
+            }
+            // Explicit opt-in. Unavailable accelerometer is displayed, never invented.
+            voiceBodyProbe = VoiceBodyMotionProbe.begin(this);
+            voiceBodyActive = true;
+            voiceBodyField.setVisibility(View.VISIBLE);
+            voiceBodyToggle.setText("■ Parar observação voz + movimento");
+            status.setText("VOICE_BODY=OBSERVING · PCM existente + μ∆ local" +
+                    "\nPULSO=TOKEN_VAZIO · STRESS=TOKEN_VAZIO · sem exportação");
+        });
+        box.addView(voiceBodyToggle);
+        voiceBodyField = new VoiceBodyFieldView(this);
+        voiceBodyField.setVisibility(View.GONE);
+        box.addView(voiceBodyField, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(228)));
+        box.addView(sectionLabel("Faixas Goertzel/16 + acelerômetro μ∆ relativo;" +
+                " filamentos são visualização, não campo magnético medido."));
+
+
+        voiceBodyToggle.setVisibility(View.GONE);
+        liveMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
+                liveWaveLab.setVisibility(pos==0?View.VISIBLE:View.GONE);
+                liveMouth.setVisibility(pos==1?View.VISIBLE:View.GONE);
+                voiceBodyToggle.setVisibility(pos==2?View.VISIBLE:View.GONE);
+                voiceBodyField.setVisibility(pos==2?View.VISIBLE:View.GONE);
+                if(pos!=2)stopVoiceBodyObservation();
+                else if(recorder!=null&&!voiceBodyActive)voiceBodyToggle.performClick();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent){}
+        });
+        LinearLayout routes=row();
+        inputRoute=new Spinner(this);outputRoute=new Spinner(this);
+        routes.addView(inputRoute,weight());routes.addView(outputRoute,weight());
+        box.addView(routes);
+        Button refresh=button("Atualizar entradas e saídas");refresh.setOnClickListener(v->{
+            if(recorder==null&&!playback.isPlaying()&&!calibrationRunning)refreshAudioRoutes();
+        });box.addView(refresh);
+        Button export=button("Exportar PCM original + WaveLab CSV");
+        export.setOnClickListener(v->exportLiveSession());box.addView(export);
+        refreshAudioRoutes();
+    }
+
+    private void refreshAudioRoutes(){
+        inputDevices=AudioRouteInventory.list(this,true);outputDevices=AudioRouteInventory.list(this,false);
+        routeAdapter(inputRoute,inputDevices,"Entrada automática");
+        routeAdapter(outputRoute,outputDevices,"Saída automática");
+        audioHardware.setText(AudioRouteInventory.describe(this)+"\nContagens Android ≠ quantidade física de alto-falantes.");
+    }
+    private void routeAdapter(Spinner spinner,AudioDeviceInfo[] devices,String auto){
+        String[] labels=new String[devices.length+1];labels[0]=auto;
+        for(int i=0;i<devices.length;i++)labels[i+1]=AudioRouteInventory.label(devices[i]);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);
+    }
+    private AudioDeviceInfo selectedRoute(Spinner spinner,AudioDeviceInfo[] devices){
+        int i=spinner.getSelectedItemPosition()-1;return i>=0&&i<devices.length?devices[i]:null;
+    }
+    private void exportLiveSession(){
+        final File raw=lastLiveRaw,receipt=lastLiveReceipt;
+        if(recorder!=null||raw==null||receipt==null||!raw.isFile()||!receipt.isFile()){
+            status.setText("Nenhuma sessão PCM + WaveLab fechada disponível.");return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("Exportação local de áudio e instrumentação")
+            .setMessage("Copiar o PCM original e o CSV WaveLab para Downloads/RafaeliaAudio/Sessions? Sem upload.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Exportar",(d,w)->{
+                new Thread(()->{
+                    try{copyLiveFile(raw,"application/octet-stream");copyLiveFile(receipt,"text/csv");
+                        runOnUiThread(()->status.setText("PCM original + CSV WaveLab exportados nos Downloads."));
+                    }catch(Exception e){runOnUiThread(()->status.setText("Exportação parcial ou falha: "+e.getMessage()));}
+                },"rafaelia-live-export").start();
+            }).show();
+    }
+    private void copyLiveFile(File file,String mime) throws java.io.IOException {
+        ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,file.getName());
+        values.put(MediaStore.MediaColumns.MIME_TYPE,mime);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/RafaeliaAudio/Sessions");
+        values.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        if(uri==null)throw new java.io.IOException("destino indisponível");
+        try(java.io.InputStream in=new java.io.FileInputStream(file);java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+            if(out==null)throw new java.io.IOException("saída indisponível");
+            byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+        }catch(java.io.IOException|RuntimeException e){getContentResolver().delete(uri,null,null);throw e;}
+        publishOutput(uri);
+    }
+
     private void buildAdvancedPanel(LinearLayout panel) {
         panel.addView(sectionLabel("EXECUTABLE TOOLS"));
 
@@ -386,34 +508,6 @@ public final class MainActivity extends Activity {
             startActivity(intent);
         });
         panel.addView(waveLab);
-
-        panel.addView(sectionLabel("VOICE × BODY · CAMPO VIBROACÚSTICO EXPERIMENTAL"));
-        voiceBodyToggle = button("▶ Observar voz + movimento (durante REC)");
-        voiceBodyToggle.setOnClickListener(v -> {
-            if (voiceBodyActive) {
-                stopVoiceBodyObservation();
-                return;
-            }
-            if (recorder == null || processingGate.busy() || calibrationRunning ||
-                    evidenceRunning) {
-                status.setText("VOICE_BODY_BLOCKED · iniciar REC primeiro; sem segunda captura");
-                return;
-            }
-            // Explicit opt-in. Unavailable accelerometer is displayed, never invented.
-            voiceBodyProbe = VoiceBodyMotionProbe.begin(this);
-            voiceBodyActive = true;
-            voiceBodyField.setVisibility(View.VISIBLE);
-            voiceBodyToggle.setText("■ Parar observação voz + movimento");
-            status.setText("VOICE_BODY=OBSERVING · PCM existente + μ∆ local" +
-                    "\nPULSO=TOKEN_VAZIO · STRESS=TOKEN_VAZIO · sem exportação");
-        });
-        panel.addView(voiceBodyToggle);
-        voiceBodyField = new VoiceBodyFieldView(this);
-        voiceBodyField.setVisibility(View.GONE);
-        panel.addView(voiceBodyField, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(228)));
-        panel.addView(sectionLabel("Faixas Goertzel/16 + acelerômetro μ∆ relativo;" +
-                " filamentos são visualização, não campo magnético medido."));
 
         panel.addView(sectionLabel("LAB A/B · REPRODUZIR → CAPTAR → COMPARAR"));
         Button abCycle = button("▶ Orquestrar teste físico / 16 faixas");
@@ -990,9 +1084,14 @@ public final class MainActivity extends Activity {
             // Prevent the previous master from contaminating a new microphone capture.
             playback.stop();
             // Every capture owns its PCM; second-resolution names could overwrite earlier evidence.
-            recordedPcm = File.createTempFile("rafaelia_raw_", "_48k.pcm", getCacheDir());
+            File sessions=new File(getFilesDir(),"live_sessions");
+            if(!sessions.isDirectory()&&!sessions.mkdirs())throw new java.io.IOException("diretório privado indisponível");
+            recordedPcm = File.createTempFile("rafaelia_raw_", "_48k.pcm", sessions);
             recorder = new AudioRecorderEngine(this, recordedPcm);
+            recorder.setPreferredInput(selectedRoute(inputRoute,inputDevices));
             recorder.start();
+            inputRoute.setEnabled(false);outputRoute.setEnabled(false);
+            if(liveMode.getSelectedItemPosition()==2&&!voiceBodyActive)voiceBodyToggle.performClick();
 
             telemetryRunning = true;
             ui.removeCallbacks(telemetryTick);
@@ -1021,7 +1120,6 @@ public final class MainActivity extends Activity {
         }
 
         stopVoiceBodyObservation();
-        AudioRecorderEngine.CaptureStats capture = recorder.getStats();
         int sampleRate = recorder.getSampleRate();
         int channels = recorder.getChannels();
 
@@ -1029,7 +1127,11 @@ public final class MainActivity extends Activity {
         ui.removeCallbacks(telemetryTick);
         stopPrompter();
         boolean captureComplete = recorder.stop();
+        AudioRecorderEngine.CaptureStats capture=recorder.getStats();
+        if(captureComplete&&recorder.evidenceComplete()){lastLiveRaw=recordedPcm;lastLiveReceipt=recorder.evidenceFile();}
+        String instrumentationState=recorder.instrumentationState();
         recorder = null;
+        inputRoute.setEnabled(true);outputRoute.setEnabled(true);
         if (!captureComplete) {
             status.setText("CAPTURE_INVALID — read/write failure or worker not drained. " +
                     "Raw PCM preserved for diagnostics; mastering blocked.");
@@ -1040,8 +1142,8 @@ public final class MainActivity extends Activity {
                 "CAPTURE CLOSED · " + capture.source +
                 "\npeak=" + capture.peak +
                 " · rms=" + capture.rms +
-                " · clipped=" + capture.clipped +
-                "\nMastering…");
+                " · amostras nos limites PCM16=" + capture.clipped +
+                "\nWaveLab=" + instrumentationState + "\nMasterização…");
 
         runPipelineFromPcm(recordedPcm, sampleRate, channels, "microphone");
     }
@@ -1196,9 +1298,11 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
+            playback.setPreferredOutput(selectedRoute(outputRoute,outputDevices));
             playback.play(
                     lastMasteredPcm, lastMasteredRate, lastMasteredChannels);
-            status.setText("PLAYING · master PCM");
+            status.setText("REPRODUZINDO · master PCM");
+            ui.postDelayed(()->{if(playback.isPlaying())status.setText("REPRODUZINDO · saída efetiva: "+playback.activeRoute());},300);
         } catch (Exception e) {
             status.setText("Playback failed · " + e.getMessage());
         }

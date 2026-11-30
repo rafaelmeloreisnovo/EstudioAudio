@@ -3,6 +3,7 @@ package io.rafaelia.audiostudio;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.AudioDeviceInfo;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -10,7 +11,11 @@ import java.io.IOException;
 
 final class PcmPlaybackEngine {
     private volatile boolean playing;
-    private AudioTrack track;
+    private volatile AudioTrack track;
+    private AudioDeviceInfo preferredOutput;
+    void setPreferredOutput(AudioDeviceInfo device){preferredOutput=device;}
+    String activeRoute(){AudioTrack t=track;if(t==null)return "TOKEN_VAZIO_NOT_PLAYING";
+        try{return AudioRouteInventory.label(t.getRoutedDevice());}catch(RuntimeException e){return "TOKEN_VAZIO_ROUTE_QUERY";}}
     private Thread worker;
 
     boolean isPlaying() {
@@ -53,6 +58,9 @@ final class PcmPlaybackEngine {
             throw new IOException("AudioTrack nao inicializado");
         }
 
+        if(preferredOutput!=null && !track.setPreferredDevice(preferredOutput)){
+            track.release();track=null;throw new IOException("Saída selecionada indisponível; selecione Automático");
+        }
         playing = true;
         track.play();
         worker = new Thread(() -> playbackLoop(pcm), "rafaelia-playback");
