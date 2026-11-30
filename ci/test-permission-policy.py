@@ -30,7 +30,7 @@ def validate(text):
     app = root.find('application')
     if app is None or app.get(A+'allowBackup') != 'false':
         raise ValueError('backup protection lost')
-    for activity in ('.WavePhysicsLabActivity', '.InstrumentSurveyActivity'):
+    for activity in ('.WavePhysicsLabActivity', '.InstrumentSurveyActivity', '.ControlledWaveStudyActivity'):
         lab = next((a for a in app.findall('activity') if a.get(A+'name') == activity), None)
         if lab is None or lab.get(A+'exported') != 'false':
             raise ValueError('lab export protection lost: ' + activity)
@@ -53,6 +53,7 @@ def main():
             text.replace('android:allowBackup="false"', 'android:allowBackup="true"'),
             text.replace('android:name=".WavePhysicsLabActivity"\n            android:exported="false"', 'android:name=".WavePhysicsLabActivity" android:exported="true"'),
             text.replace('android:name=".InstrumentSurveyActivity"\n            android:exported="false"', 'android:name=".InstrumentSurveyActivity" android:exported="true"'),
+            text.replace('android:name=".ControlledWaveStudyActivity"\n            android:exported="false"', 'android:name=".ControlledWaveStudyActivity" android:exported="true"'),
             text.replace('android:configChanges="orientation|screenSize"', 'android:configChanges="screenSize"'),
             text.replace('android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION'),
         ]

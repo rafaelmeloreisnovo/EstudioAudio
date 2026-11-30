@@ -38,6 +38,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".ControlledWaveStudyActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize" />
+
+        <activity
             android:name=".InstrumentSurveyActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize" />

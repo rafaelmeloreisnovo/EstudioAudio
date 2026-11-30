@@ -46,3 +46,10 @@ java -cp "$tmp" io.rafaelia.audiostudio.LiveWaveEvidenceTest
 grep -Fq 'observer.accept(samples,bytes,n,now)' "$engine" || fail 'LIVE_WAVE_NOT_SAME_PCM'
 grep -Fq 'buildLiveStudio(box);' "$main" || fail 'LIVE_SELECTOR_NOT_PRIMARY'
 grep -Fq 'getActiveMicrophones()' "$dir/AudioRouteInventory.java" || fail 'ACTUAL_MIC_REPORT_MISSING'
+
+# Controlled study design: seed balance, sham, amplitude bounds, missing-control falsifier.
+javac -encoding UTF-8 -Xlint:all -Werror -d "$tmp" "$dir/ControlledWaveStudy.java" ci/ControlledWaveStudyTest.java
+java -cp "$tmp" io.rafaelia.audiostudio.ControlledWaveStudyTest
+grep -Fq 'ControlledWaveStudyActivity.class' "$main" || fail 'WAVE_STUDY_NOT_PRIMARY_LAYER'
+grep -Fq 'new AudioRecorderEngine(this,raw)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_RECORDER_NOT_REUSED'
+grep -Fq 'if(running)finishStudy("FOREGROUND_LEFT")' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_BACKGROUND_CAPTURE'
