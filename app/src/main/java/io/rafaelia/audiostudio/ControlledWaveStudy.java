@@ -84,6 +84,35 @@ final class ControlledWaveStudy {
         b.append(e.block).append(',').append(e.group).append(',').append(e.key).append(',').append(e.unit).append(',')
             .append(contrast).append(',').append(value).append(",DESCRIPTIVE_ONLY,").append(csvLabel(e.label)).append('\n');
     }
+    /** Independent block contrasts, never individual windows as independent trials. */
+    static String repeatabilityCsv(List<Effect> effects){
+        StringBuilder b=new StringBuilder("group,metric,unit,contrast,matched_blocks,mean,min,max,direction,state\n");
+        java.util.Set<String> emitted=new java.util.HashSet<>();
+        for(Effect e:effects){
+            if(e.group==Group.QUIET)continue;
+            for(Group control:new Group[]{Group.QUIET,Group.SHAM}){
+                if(e.group==control)continue;
+                String key=e.group+"|"+e.key+"|"+e.unit+"|"+e.phase+"|"+control;
+                if(!emitted.add(key))continue;
+                double sum=0,min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;int n=0,pos=0,neg=0;
+                for(int block=0;block<REPEATS;block++){
+                    Effect target=null,baseline=null;
+                    for(Effect x:effects){
+                        if(x.block!=block||!x.key.equals(e.key)||!x.unit.equals(e.unit)||!x.phase.equals(e.phase))continue;
+                        if(x.group==e.group)target=x;else if(x.group==control)baseline=x;
+                    }
+                    if(target==null||baseline==null||!java.util.Objects.equals(target.input,baseline.input)||
+                       (control!=Group.QUIET&&!java.util.Objects.equals(target.output,baseline.output)))continue;
+                    double d=target.value-baseline.value;if(!Double.isFinite(d))continue;
+                    sum+=d;min=Math.min(min,d);max=Math.max(max,d);n++;if(d>0)pos++;else if(d<0)neg++;
+                }
+                b.append(e.group).append(',').append(e.key).append(',').append(e.unit).append(',').append(e.phase).append("_MINUS_").append(control).append(',').append(n).append(',');
+                if(n<2)b.append("TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,TOKEN_VAZIO,INSUFFICIENT_INDEPENDENT_BLOCKS\n");
+                else b.append(sum/n).append(',').append(min).append(',').append(max).append(',').append(pos==n?"POSITIVE":neg==n?"NEGATIVE":pos==0&&neg==0?"ZERO":"MIXED").append(",DESCRIPTIVE_NOT_INFERENCE\n");
+            }
+        }
+        return b.toString();
+    }
     private static String csvLabel(String label){
         String clean=label.replace('\n',' ').replace('\r',' ');
         if(!clean.isEmpty()&&"=+-@\t".indexOf(clean.charAt(0))>=0)clean="'"+clean;

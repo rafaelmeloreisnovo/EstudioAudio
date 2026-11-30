@@ -53,3 +53,8 @@ java -cp "$tmp" io.rafaelia.audiostudio.ControlledWaveStudyTest
 grep -Fq 'ControlledWaveStudyActivity.class' "$main" || fail 'WAVE_STUDY_NOT_PRIMARY_LAYER'
 grep -Fq 'new AudioRecorderEngine(this,raw)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_RECORDER_NOT_REUSED'
 grep -Fq 'if(running)finishStudy("FOREGROUND_LEFT")' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_BACKGROUND_CAPTURE'
+
+# Closed-study replay of every PCM window, tampering, missing rows, empty phases and independent-block contrasts.
+javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyAudioReplay.java" ci/StudyAudioReplayTest.java
+java -cp "$tmp" io.rafaelia.audiostudio.StudyAudioReplayTest
+grep -Fq 'StudyAudioReplay.read(raw,receipt,phaseStarts,phaseEnds)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_REPLAY_NOT_WIRED'

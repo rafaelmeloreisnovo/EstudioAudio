@@ -38,7 +38,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private final Set<String> selection=new LinkedHashSet<>();
     private final Set<String> invalidContext=new LinkedHashSet<>();
     private final List<ControlledWaveStudy.Effect> effects=new ArrayList<>();
-    private final Map<String,ControlledWaveStudy.Acc> audio=new LinkedHashMap<>();
+    private final long[] phaseStarts=new long[3],phaseEnds=new long[3];
     private final StringBuilder trialLedger=new StringBuilder("trial,block,group,phase,start_ns,end_ns,pcm_samples,state\n");
     private InstrumentSurveyCollector collector;
     private InstrumentSurveyModel phaseModel;
@@ -123,7 +123,7 @@ public final class ControlledWaveStudyActivity extends Activity {
                     (radios&&(k.equals("wifi.rssi")||k.equals("wifi.frequency")||k.equals("wifi.count")||k.equals("cell.dbm")||k.equals("bluetooth.enabled")||k.startsWith("gnss."))))selection.add(k);
             }
             seed=SystemClock.elapsedRealtimeNanos();plan=ControlledWaveStudy.plan(seed);
-            StringBuilder p=new StringBuilder("schema=controlled-wave/v1\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
+            StringBuilder p=new StringBuilder("schema=controlled-wave/v2\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
             for(int i=0;i<plan.length;i++)p.append(i).append(',').append(plan[i].block).append(',').append(plan[i].group).append('\n');
             save("plan.txt",p.toString());
             running=true;start.setEnabled(false);preset.setEnabled(false);stop.setEnabled(true);
@@ -140,9 +140,9 @@ public final class ControlledWaveStudyActivity extends Activity {
     private void startPhase(){
         phaseModel=new InstrumentSurveyModel(new InstrumentSurveyModel.Config(10000,8192,2,2,4000,100));
         for(InstrumentSurveyModel.Item item:collector.inventory())if(selection.contains(item.id))phaseModel.register(item);
-        audio.clear();phaseStart=SystemClock.elapsedRealtimeNanos();deadline=phaseStart+ControlledWaveStudy.PHASE_MS*1000000L;nextSnapshot=0;lastFrame=-1;
+        phaseStart=SystemClock.elapsedRealtimeNanos();deadline=phaseStart+ControlledWaveStudy.PHASE_MS*1000000L;
+        phaseStarts[phase]=phaseStart;phaseEnds[phase]=deadline;nextSnapshot=0;lastFrame=-1;
     }
-    private void addAudio(String key,double x){audio.computeIfAbsent(key,k->new ControlledWaveStudy.Acc()).add(x);}
     private final Runnable tick=new Runnable(){@Override public void run(){
         if(!running)return;
         try{
@@ -161,9 +161,7 @@ public final class ControlledWaveStudyActivity extends Activity {
                 if(!current.startsWith("TOKEN_VAZIO")){if(outputRoute==null)outputRoute=current;else if(!outputRoute.equals(current))trialEligible=false;}}
             LiveWaveEvidence.Frame f=recorder.waveFrame();
             if(f!=null&&f.endSample>lastFrame&&f.observedNs>=phaseStart+150000000L&&f.observedNs<deadline){
-                lastFrame=f.endSample;plot.setSpectrum(f.bands);addAudio("audio.peak_fs",f.peakFs);addAudio("audio.rms_fs",f.rmsFs);
-                addAudio("audio.rail_count",f.rails);
-                for(int k=0;k<f.bands.length;k++)addAudio("audio."+WaveLabCore.BANDS_HZ[k]+"Hz_dBFS",f.bands[k]);
+                lastFrame=f.endSample;plot.setSpectrum(f.bands); // Display only; replay supplies statistics.
             }
             status.setText("Tomada "+(index+1)+"/"+plan.length+" · bloco "+(plan[index].block+1)+"\n"+plan[index].group+" · "+ControlledWaveStudy.Phase.values()[phase]+" · "+Math.max(0,(deadline-now)/1000000000L)+" s\nEntrada: "+in+"\nInstrumentos selecionados: "+selection.size()+"\nComparação relativa; sem controle de rádio.");
             handler.postDelayed(this,200);
@@ -186,13 +184,13 @@ public final class ControlledWaveStudyActivity extends Activity {
     private void closePhase(long now)throws IOException{
         ControlledWaveStudy.Phase label=ControlledWaveStudy.Phase.values()[phase];
         if(now-deadline>500000000L)trialEligible=false;
-        Map<String,ControlledWaveStudy.Metric> values=ControlledWaveStudy.audioMetrics(audio);
+        Map<String,ControlledWaveStudy.Metric> values=new LinkedHashMap<>();
         for(InstrumentSurveyModel.StudyMetric v:phaseModel.studyMetrics())values.put(v.key,new ControlledWaveStudy.Metric(v.key,v.unit,v.label,v.n,v.mean));
         String stem="trial-"+index+"-"+label;
         save(stem+"-summary.csv",phaseModel.exportSummaryCsv(true));
         save(stem+"-sensor-raw.csv",phaseModel.exportCsv(false));
         StringBuilder a=new StringBuilder("metric,unit,n,mean\n");for(ControlledWaveStudy.Metric v:values.values())a.append(v.key).append(',').append(v.unit).append(',').append(v.n).append(',').append(v.mean).append('\n');
-        save(stem+"-metrics.csv",a.toString());
+        save(stem+"-sensor-metrics.csv",a.toString());
         trialLedger.append(index).append(',').append(plan[index].block).append(',').append(plan[index].group).append(',').append(label).append(',').append(phaseStart).append(',').append(now).append(',').append(recorder.getStats().samples).append(',').append(trialEligible?"OBSERVED":"REVIEW").append('\n');
         if(phase==0){pre=values;phase=1;startPhase();playStimulus();return;}
         if(phase==1){
@@ -200,13 +198,23 @@ public final class ControlledWaveStudyActivity extends Activity {
             during=values;phase=2;startPhase();return;
         }
         boolean ok=recorder.stop()&&recorder.evidenceComplete();
-        if(ok)try{LiveWaveEvidence.verifyFiles(raw,recorder.evidenceFile());}catch(IOException|RuntimeException failure){ok=false;}
-        recorder=null;
-        for(Map<String,ControlledWaveStudy.Metric> v:java.util.Arrays.asList(pre,during,values)){
-            ControlledWaveStudy.Metric rms=v.get("audio.rms_fs");if(rms==null||!rms.valid())trialEligible=false;
-        }
+        File receipt=recorder.evidenceFile();recorder=null;
+        String replayState="NOT_RUN";
+        if(ok)try{
+            StudyAudioReplay.Result replay=StudyAudioReplay.read(raw,receipt,phaseStarts,phaseEnds);
+            save("trial-"+index+"-coverage.csv",replay.coverageCsv());
+            if(!replay.adequate()||!java.util.Objects.equals(inputRoute,replay.route))trialEligible=false;
+            for(int i=0;i<3;i++){
+                Map<String,ControlledWaveStudy.Metric> audioValues=replay.phases[i].metrics();
+                StringBuilder metrics=new StringBuilder("metric,unit,windows,mean\n");
+                for(ControlledWaveStudy.Metric v:audioValues.values())metrics.append(v.key).append(',').append(v.unit).append(',').append(v.n).append(',').append(v.mean).append('\n');
+                save("trial-"+index+"-"+ControlledWaveStudy.Phase.values()[i]+"-audio-replay.csv",metrics.toString());
+                (i==0?pre:i==1?during:values).putAll(audioValues);
+            }
+            replayState=replay.adequate()?"ALL_ROWS_REPLAYED_COVERAGE_MET":"ALL_ROWS_REPLAYED_REVIEW";
+        }catch(IOException|RuntimeException failure){ok=false;replayState="REPLAY_REJECTED_"+failure.getClass().getSimpleName();}
         if(ok&&inputRoute!=null&&trialEligible){effects.addAll(ControlledWaveStudy.effects(plan[index],pre,during,values,inputRoute,outputRoute));completed++;}
-        save("trial-"+index+"-state.txt","capture_complete="+ok+"\npcm_readback="+(ok?"SHA256_AND_LENGTH_MATCH":"UNVERIFIED")+"\ncomparability="+(ok&&inputRoute!=null&&trialEligible?"DESCRIPTIVE":"REJECTED")+"\ninput="+inputRoute+"\noutput="+outputRoute+"\nplay_command_ns="+playCommandNs+"\nplayed_frames="+playedFrames+"\nraw="+raw.getName()+"\nclaim_allowed=false\n");
+        save("trial-"+index+"-state.txt","capture_complete="+ok+"\npcm_readback="+(ok?"SHA256_LENGTH_AND_WINDOWS_MATCH":"UNVERIFIED")+"\nreplay="+replayState+"\ncomparability="+(ok&&inputRoute!=null&&trialEligible?"DESCRIPTIVE":"REJECTED")+"\ninput="+inputRoute+"\noutput="+outputRoute+"\nplay_command_ns="+playCommandNs+"\nplayed_frames="+playedFrames+"\nraw="+raw.getName()+"\nclaim_allowed=false\n");
         index++;if(index==plan.length){finishStudy("COMPLETE");return;}phaseModel=null;
         status.setText("Intervalo de 2 s · preservação das tomadas; sem reprodução.");
         handler.postDelayed(()->{if(running)try{startTrial();handler.post(tick);}catch(Exception e){finishStudy("NEXT_TRIAL_FAILED");}},2000);
@@ -218,7 +226,8 @@ public final class ControlledWaveStudyActivity extends Activity {
             save("phase-ledger.csv",trialLedger.toString());save("study-state.txt","reason="+reason+"\ncomparable_trials="+completed+"\nclaim_allowed=false\n");
             effects.removeIf(e->{int at=e.key.indexOf("@sector");return at>=0&&invalidContext.contains(e.key.substring(0,at));});
             save("invalid-context.txt",invalidContext.toString()+"\n");
-            save("contrasts.csv",ControlledWaveStudy.csv(effects));report=new File(folder,"contrasts.csv");
+            save("contrasts.csv",ControlledWaveStudy.csv(effects));
+            save("repeatability.csv",ControlledWaveStudy.repeatabilityCsv(effects));report=new File(folder,"contrasts.csv");
         }catch(IOException e){reason+=" · REPORT_IO_FAILED";}
         start.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);
         status.setText(reason+" · tomadas comparáveis "+completed+"/10. Arquivos privados preservados.");
