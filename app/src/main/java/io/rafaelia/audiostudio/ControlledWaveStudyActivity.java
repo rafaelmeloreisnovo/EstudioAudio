@@ -146,6 +146,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     }
     private void begin(){
         if(running||reportIo||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
+        if(!StudioHearingGuard.speakerOnlyCandidate(this)){status.setText("Teste bloqueado: desconecte fones e saídas externas.");return;}
         try{
             folder=null;report=null;invalidContext.clear();temporalUnits.clear();priorRecovery=null;priorEnd=-1;priorComparable=false;
             lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);temporalCoverage.setLength(0);recoveryEffects.clear();
@@ -183,6 +184,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private final Runnable tick=new Runnable(){@Override public void run(){
         if(!running)return;
         try{
+            if(!StudioHearingGuard.speakerOnlyCandidate(this)){finishStudy("OUTPUT_ROUTE_SAFETY_STOP");return;}
             long now=SystemClock.elapsedRealtimeNanos();
             if(now>=deadline){
                 closePhase(now);

@@ -185,6 +185,7 @@ public final class MainActivity extends Activity {
         Button recordSimple=button("1 · Gravar áudio");recordSimple.setOnClickListener(v->{guide.stop();ensurePermissionAndRecord(false);});box.addView(recordSimple);
         Button stopSimple=button("2 · Parar e guardar original privado");stopSimple.setOnClickListener(v->stopPrivateCapture());box.addView(stopSimple);
         Button masterSimple=button("Parar e criar áudio na biblioteca de mídia");masterSimple.setOnClickListener(v->stopAndMaster());box.addView(masterSimple);
+        Button savedMaster=button("Tratar último original guardado");savedMaster.setOnClickListener(v->masterSavedOriginal());box.addView(savedMaster);
         Button listenSimple=button("Ouvir último áudio tratado");listenSimple.setOnClickListener(v->{guide.stop();playMaster();});box.addView(listenSimple);
         Button stopSound=button("Parar som ou teste acústico");stopSound.setOnClickListener(v->stopSoundAndCountdown());box.addView(stopSound);
         Button care=button("Privacidade, audição e uso acompanhado");care.setOnClickListener(v->new android.app.AlertDialog.Builder(this)
@@ -844,6 +845,7 @@ public final class MainActivity extends Activity {
     }
     private void requestCalibrationAfterConsent(){
         if(!foreground)return;
+        if(!StudioHearingGuard.speakerOnlyCandidate(this)){status.setText("Teste bloqueado: desconecte saídas pessoais ou externas; use o alto-falante do aparelho.");return;}
         pendingNarration = false;
         pendingCalibration = true;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -899,7 +901,7 @@ public final class MainActivity extends Activity {
                                             "\nFISICO=EXECUTING_LOCAL · ABS_SPL=PENDING_PHYSICAL_REFERENCE");
                                 }
                             });
-                        }, () -> calibrationCancelled);
+                        }, () -> calibrationCancelled||!StudioHearingGuard.speakerOnlyCandidate(this));
                 if(calibrationCancelled)throw new java.io.IOException("Teste interrompido");
                 lastCfr = result.cfrFile;
                 lastCalibrationResult = result;
@@ -1199,6 +1201,15 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancelar",null).setPositiveButton("Parar e criar",(d,v)->closeCapture(true)).show();
     }
     private void stopPrivateCapture(){countdownGeneration++;closeCapture(false);}
+    private void masterSavedOriginal(){
+        final File raw=lastLiveRaw,receipt=lastLiveReceipt;
+        if(!foreground||recorder!=null||calibrationRunning||evidenceRunning||processingGate.busy()||raw==null||receipt==null){status.setText("Nenhum original completo disponível ou outra operação ativa.");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Tratar original guardado?").setMessage("O arquivo original permanece privado. A versão tratada será criada na biblioteca de mídia.").setNegativeButton("Cancelar",null).setPositiveButton("Tratar",(dialog,which)->{
+            if(!foreground||recorder!=null||calibrationRunning||evidenceRunning||processingGate.busy())return;
+            new Thread(()->{try{LiveWaveEvidence.verifyFiles(raw,receipt);runOnUiThread(()->{if(foreground&&raw.equals(lastLiveRaw))runPipelineFromPcm(raw,48000,1,"saved microphone PCM");});}
+                catch(Exception failure){runOnUiThread(()->status.setText("Original não verificado; tratamento não iniciado."));}},"rafaelia-private-master-verify").start();
+        }).show();
+    }
     private void closeCapture(boolean master) {
         if (recorder == null) {
             status.setText("No active recording.");

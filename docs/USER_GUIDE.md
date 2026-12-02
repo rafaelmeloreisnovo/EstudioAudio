@@ -11,3 +11,5 @@ WaveLab experimental: 10 tomadas, dois blocos, silêncio, sham e três frequênc
 
 ## Calibração e evidência
 CAL registra referência e resposta relativa CFR; não é SPL absoluto. A ação de gerar provas + μ∆ registra metadados, hashes, inventário e observações disponíveis; ZIPRAF distingue bytes incluídos de referências. Veja [contrato de release](RELEASE_READINESS.md) e [estado reconciliado](receipts/INCLUSIVE_STUDIO_20261202.md). Testes físicos e acessibilidade assistiva do novo design: NOT_RUN.
+
+Para tratar depois de guardar, use **Tratar último original guardado**; PCM e recibo são verificados antes do tratamento. O teste acústico e o WaveLab controlado recusam inventários de saída com dispositivos externos/pessoais ou sem alto-falante declarado; é uma política conservadora, não prova de rota real. Alguns aparelhos podem ser bloqueados mesmo com saída interna. Evidências existentes: Downloads/RafaeliaAudio/Evidence; revise antes de compartilhar.
