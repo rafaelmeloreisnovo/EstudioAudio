@@ -57,7 +57,8 @@ public final class ControlledWaveStudyActivity extends Activity {
     private File folder,raw,report,exportSource;
     private TextView status,results;
     private WaveLabPlotView plot;
-    private Spinner preset;
+    private int studyPreset;
+    private Button studyConfigure;
     private Button start,stop,export,history;
     private boolean reportIo;
     private int exportIndex=-1;
@@ -78,12 +79,12 @@ public final class ControlledWaveStudyActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         TextView heading=label(box,"WaveLab Ω · Experimento controlado",22);heading.setAccessibilityHeading(true);
         TextView safety=label(box,"Dois blocos aleatorizados: ambiente sem reprodução, reprodução silenciosa (sham), 250, 1000 e 4000 Hz. Pré / durante / pós: 4 s cada. Volume baixo; retire fones, não aproxime o aparelho do ouvido. Interrompa se desconfortável. Sem SPL calibrado.",14);
-        preset=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
-            new String[]{"Áudio + sensores + energia (padrão)","Áudio + sensores + energia + rádio/GNSS passivos"});
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);preset.setAdapter(adapter);
         plot=new WaveLabPlotView(this);plot.setSpectralOnly();box.addView(plot,new LinearLayout.LayoutParams(-1,pad*17));
-        Button configure=button(box,"Configurar estudo");
-        configure.setOnClickListener(v->{if(!running&&!reportIo)new android.app.AlertDialog.Builder(this).setTitle("Instrumentação").setSingleChoiceItems(new String[]{"Áudio + sensores + energia","Incluir rádio/GNSS passivos"},preset.getSelectedItemPosition(),(dialog,which)->{preset.setSelection(which);dialog.dismiss();}).setNegativeButton("Cancelar",null).show();});
+        studyConfigure=button(box,"Configurar estudo");
+        studyConfigure.setOnClickListener(v->{if(!running&&!reportIo)new android.app.AlertDialog.Builder(this)
+            .setTitle("Instrumentação").setSingleChoiceItems(new String[]{"Áudio + sensores + energia","Incluir rádio/GNSS passivos"},studyPreset,
+            (dialog,which)->{studyPreset=which;studyConfigure.setText(which==0?"Configurar estudo · padrão":"Configurar estudo · rádio/GNSS");dialog.dismiss();})
+            .setNegativeButton("Cancelar",null).show();});
         safety.setVisibility(android.view.View.GONE);
         Button help=button(box,"Manual do estudo");help.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Protocolo e segurança").setMessage(safety.getText()).setPositiveButton("Fechar",null).show());
         collector=new InstrumentSurveyCollector(this,(id,epoch,elapsed,source,value,accuracy,sector,stateCode)->{
@@ -103,6 +104,10 @@ public final class ControlledWaveStudyActivity extends Activity {
         history.setOnClickListener(v->showHistory());
         status=label(box,"Pronto · nenhum microfone ou rádio iniciado.",14);
         results=label(box,"Resultados: aguardando execução.",13);
+        box.removeView(start);box.removeView(stop);
+        LinearLayout transport=new LinearLayout(this);transport.setOrientation(LinearLayout.HORIZONTAL);
+        transport.addView(start,new LinearLayout.LayoutParams(0,-2,1));transport.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+        box.addView(transport,1);
     }
     private void chooseReport(File selectedFolder){
         if(running||reportIo)return;
@@ -124,7 +129,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             .setItems(labels,(dialog,which)->chooseReport(entries[which])).show();
     }
     private void reportBusy(boolean busy){
-        reportIo=busy;start.setEnabled(!busy&&!running);history.setEnabled(!busy&&!running);export.setEnabled(!busy&&!running&&report!=null);
+        reportIo=busy;studyConfigure.setEnabled(!busy&&!running);start.setEnabled(!busy&&!running);history.setEnabled(!busy&&!running);export.setEnabled(!busy&&!running&&report!=null);
     }
     private TextView label(LinearLayout box,String value,int size){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);box.addView(v);return v;}
     private Button button(LinearLayout box,String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(16f);b.setMinHeight((int)(48*getResources().getDisplayMetrics().density+.5f));box.addView(b);return b;}
@@ -133,7 +138,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         if(running||reportIo)return;
         List<String> permissions=new ArrayList<>();
         if(!has(Manifest.permission.RECORD_AUDIO))permissions.add(Manifest.permission.RECORD_AUDIO);
-        if(preset.getSelectedItemPosition()==1&&!radioPermissionAsked){
+        if(studyPreset==1&&!radioPermissionAsked){
             radioPermissionAsked=true;
             if(!has(Manifest.permission.ACCESS_FINE_LOCATION)){permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);}
             if(Build.VERSION.SDK_INT>=31&&!has(Manifest.permission.BLUETOOTH_CONNECT))permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
@@ -157,7 +162,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             folder=Files.createTempDirectory(getFilesDir().toPath(),"controlled-wave-").toFile();
             effects.clear();selection.clear();trialLedger.setLength(0);trialLedger.append("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
             completed=0;index=0;report=null;export.setEnabled(false);
-            boolean radios=preset.getSelectedItemPosition()==1;
+            boolean radios=studyPreset==1;
             for(InstrumentSurveyModel.Item item:collector.inventory()){
                 String k=item.id;
                 if(StudyTemporal.eligible(k,item.unit))temporalUnits.put(k,item.unit);
@@ -168,7 +173,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             StringBuilder p=new StringBuilder("schema=controlled-wave/v3\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\ntemporal=250MS_COMMON_SUPPORT_LAG_500MS_OBSERVATION_ONLY\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
             for(int i=0;i<plan.length;i++)p.append(i).append(',').append(plan[i].block).append(',').append(plan[i].group).append('\n');
             save("plan.txt",p.toString());
-            running=true;start.setEnabled(false);history.setEnabled(false);preset.setEnabled(false);stop.setEnabled(true);
+            running=true;start.setEnabled(false);history.setEnabled(false);studyConfigure.setEnabled(false);stop.setEnabled(true);
             startTrial();
             if(running){collector.start(selection,50000);save("sensor_metadata.csv",collector.selectedSensorMetadata());handler.post(tick);}
         }catch(Exception e){finishStudy("START_FAILED_"+e.getClass().getSimpleName());}
@@ -311,7 +316,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             StudyReportArchive.seal(folder);
             report=new File(folder,"contrasts.csv");
         }catch(IOException e){reason+=" · REPORT_IO_FAILED";}
-        start.setEnabled(true);history.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);
+        start.setEnabled(true);history.setEnabled(true);stop.setEnabled(false);studyConfigure.setEnabled(true);export.setEnabled(report!=null);
         status.setText(reason+" · tomadas comparáveis "+completed+"/10. Arquivos privados preservados. "+(report!=null?"Manifesto verificado.":"Manifesto não confirmado."));
         StringBuilder preview=new StringBuilder("Δ durante−pré e pós−pré; contrastes por bloco contra silêncio e sham. ").append(effects.size()).append(" efeitos descritivos. Ausência de controle comparável = TOKEN_VAZIO. Sem inferência causal ou diagnóstico.\n");
         int shown=0;for(ControlledWaveStudy.Effect e:effects)if(e.key.equals("audio.rms_fs")&&shown++<20)preview.append("\nBloco ").append(e.block+1).append(" · ").append(e.group).append(" · ").append(e.phase).append(": ").append(String.format(java.util.Locale.US,"%.5f",e.value)).append(" FS");
