@@ -37,6 +37,14 @@ public final class ControlledWaveStudyActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Set<String> selection=new LinkedHashSet<>();
     private final Set<String> invalidContext=new LinkedHashSet<>();
+    private final Map<String,String> temporalUnits=new LinkedHashMap<>();
+    private StudyTemporal temporal;
+    private Map<String,StudyTemporal.Recovery> priorRecovery;
+    private String priorInput,priorOutput;
+    private long priorEnd=-1;
+    private boolean priorComparable;
+    private final StringBuilder lagLedger=new StringBuilder(),recoveryLedger=new StringBuilder(),residualLedger=new StringBuilder(),temporalCoverage=new StringBuilder();
+    private final List<ControlledWaveStudy.Effect> recoveryEffects=new ArrayList<>();
     private final List<ControlledWaveStudy.Effect> effects=new ArrayList<>();
     private final long[] phaseStarts=new long[3],phaseEnds=new long[3];
     private final StringBuilder trialLedger=new StringBuilder("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
@@ -75,7 +83,8 @@ public final class ControlledWaveStudyActivity extends Activity {
             if(stateCode.contains("CONTEXT_CHANGED")||stateCode.contains("HANDOVER"))invalidContext.add(id);
             if(phaseModel==null)return;
             String effective="OBSERVED".equals(stateCode)&&(source<phaseStart||source>=deadline||elapsed>=deadline)?"SOURCE_OUTSIDE_PHASE":stateCode;
-            phaseModel.observe(id,epoch,elapsed,source,value,accuracy,sector,effective);
+            boolean accepted=phaseModel.observeForStudy(id,epoch,elapsed,source,value,accuracy,sector,effective);
+            if(accepted&&temporal!=null&&temporalUnits.containsKey(id))temporal.observe(id+"@sector"+sector,temporalUnits.get(id),phase,source-phaseStart,value);
         });
         start=button(box,"Iniciar estudo · 10 tomadas");
         start.setOnClickListener(v->requestStart());
@@ -83,8 +92,8 @@ public final class ControlledWaveStudyActivity extends Activity {
         export=button(box,"Exportar relatório comparativo");export.setEnabled(false);export.setOnClickListener(v->{
             if(report==null||running)return;
             new android.app.AlertDialog.Builder(this).setTitle("Resultado experimental")
-                .setItems(new String[]{"Contrastes por tomada","Repetibilidade entre blocos"},(dialog,which)->{
-                    File selected=which==0?report:new File(folder,"repeatability.csv");
+                .setItems(new String[]{"Contrastes por tomada","Repetibilidade entre blocos","Defasagens observacionais","Recuperação pós-estímulo","Resíduos entre tomadas","Recuperação vs controles","Repetibilidade da recuperação","Cobertura dos sensores"},(dialog,which)->{
+                    File selected=which==0?report:new File(folder,new String[]{"contrasts.csv","repeatability.csv","temporal-lags.csv","recovery.csv","residual.csv","recovery-contrasts.csv","recovery-repeatability.csv","temporal-coverage.csv"}[which]);
                     if(!selected.isFile())return;
                     exportSource=selected;
                     Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/csv");
@@ -121,18 +130,20 @@ public final class ControlledWaveStudyActivity extends Activity {
     private void begin(){
         if(running||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
         try{
-            folder=null;report=null;invalidContext.clear();
+            folder=null;report=null;invalidContext.clear();temporalUnits.clear();priorRecovery=null;priorEnd=-1;priorComparable=false;
+            lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);temporalCoverage.setLength(0);recoveryEffects.clear();
             folder=Files.createTempDirectory(getFilesDir().toPath(),"controlled-wave-").toFile();
             effects.clear();selection.clear();trialLedger.setLength(0);trialLedger.append("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
             completed=0;index=0;report=null;export.setEnabled(false);
             boolean radios=preset.getSelectedItemPosition()==1;
             for(InstrumentSurveyModel.Item item:collector.inventory()){
                 String k=item.id;
+                if(StudyTemporal.eligible(k,item.unit))temporalUnits.put(k,item.unit);
                 if(k.startsWith("sensor.")||k.startsWith("power.")||k.startsWith("capability.")||
                     (radios&&(k.equals("wifi.rssi")||k.equals("wifi.frequency")||k.equals("wifi.count")||k.equals("cell.dbm")||k.equals("bluetooth.enabled")||k.startsWith("gnss."))))selection.add(k);
             }
             seed=SystemClock.elapsedRealtimeNanos();plan=ControlledWaveStudy.plan(seed);
-            StringBuilder p=new StringBuilder("schema=controlled-wave/v2\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
+            StringBuilder p=new StringBuilder("schema=controlled-wave/v3\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\ntemporal=250MS_COMMON_SUPPORT_LAG_500MS_OBSERVATION_ONLY\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
             for(int i=0;i<plan.length;i++)p.append(i).append(',').append(plan[i].block).append(',').append(plan[i].group).append('\n');
             save("plan.txt",p.toString());
             running=true;start.setEnabled(false);preset.setEnabled(false);stop.setEnabled(true);
@@ -143,7 +154,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private void startTrial()throws IOException{
         raw=File.createTempFile("trial-"+index+"-", ".pcm",folder);
         recorder=new AudioRecorderEngine(this,raw);recorder.start();
-        inputRoute=null;outputRoute=null;playCommandNs=-1;playedFrames=-1;trialEligible=true;phase=0;pre=null;during=null;plot.clearSpectrum();
+        temporal=new StudyTemporal();inputRoute=null;outputRoute=null;playCommandNs=-1;playedFrames=-1;trialEligible=true;phase=0;pre=null;during=null;plot.clearSpectrum();
         startPhase();
     }
     private void startPhase(){
@@ -239,7 +250,21 @@ public final class ControlledWaveStudyActivity extends Activity {
                 (i==0?pre:i==1?during:values).putAll(audioValues);
             }
         }
-        if(ok&&inputRoute!=null&&trialEligible){effects.addAll(ControlledWaveStudy.effects(plan[index],pre,during,values,inputRoute,outputRoute));completed++;}
+        boolean comparable=ok&&inputRoute!=null&&trialEligible;
+        temporalCoverage.append(temporal.coverageRows(index,plan[index],temporalUnits));
+        if(comparable){
+            effects.addAll(ControlledWaveStudy.effects(plan[index],pre,during,values,inputRoute,outputRoute));completed++;
+            save("trial-"+index+"-temporal-bins.csv",temporal.binsCsv(index,plan[index],replay.temporalAudio));
+            lagLedger.append(temporal.lagRows(index,plan[index],replay.temporalAudio));
+            Map<String,StudyTemporal.Recovery> current=temporal.recovery(replay.temporalAudio);
+            recoveryLedger.append(StudyTemporal.recoveryRows(index,plan[index],current));
+            recoveryEffects.addAll(StudyTemporal.recoveryEffects(plan[index],current,inputRoute,outputRoute));
+            if(index>0&&priorRecovery!=null)residualLedger.append(StudyTemporal.residualRows(index,plan[index-1],plan[index],
+                priorRecovery,current,priorComparable&&java.util.Objects.equals(priorInput,inputRoute)&&
+                (priorOutput==null||outputRoute==null||java.util.Objects.equals(priorOutput,outputRoute)),phaseStarts[0]-priorEnd));
+            priorRecovery=current;priorInput=inputRoute;priorOutput=outputRoute;priorEnd=phaseEnds[2];
+        }else{priorRecovery=null;priorEnd=-1;}
+        priorComparable=comparable;
         save("trial-"+index+"-state.txt","capture_complete="+captureOk+"\npcm_readback="+(ok?"SHA256_LENGTH_AND_WINDOWS_MATCH":"UNVERIFIED")+"\nreplay="+replayState+"\ncomparability="+(ok&&inputRoute!=null&&trialEligible?"DESCRIPTIVE":"REJECTED")+"\ninput="+inputRoute+"\noutput="+outputRoute+"\nplay_command_ns="+playCommandNs+"\nplayed_frames="+playedFrames+"\nraw="+raw.getName()+"\nclaim_allowed=false\n");
         index++;if(index==plan.length){finishStudy("COMPLETE");return;}phaseModel=null;
         status.setText("Intervalo de 2 s · preservação das tomadas; sem reprodução.");
@@ -253,7 +278,14 @@ public final class ControlledWaveStudyActivity extends Activity {
             effects.removeIf(e->{int at=e.key.indexOf("@sector");return at>=0&&invalidContext.contains(e.key.substring(0,at));});
             save("invalid-context.txt",invalidContext.toString()+"\n");
             save("contrasts.csv",ControlledWaveStudy.csv(effects));
-            save("repeatability.csv",ControlledWaveStudy.repeatabilityCsv(effects));report=new File(folder,"contrasts.csv");
+            save("repeatability.csv",ControlledWaveStudy.repeatabilityCsv(effects));
+            save("temporal-lags.csv","trial,block,group,metric,unit,phase,lag_ms,pairs,r,state\n"+lagLedger);
+            save("recovery.csv","trial,block,group,metric,unit,pre_bins,early_bins,late_bins,early_minus_pre,late_minus_pre,late_minus_early,state\n"+recoveryLedger);
+            save("residual.csv","prior_trial,trial,prior_group,group,metric,unit,planned_post_end_to_next_pre_ns,pre_minus_prior_pre,state\n"+residualLedger);
+            save("recovery-contrasts.csv",ControlledWaveStudy.csv(recoveryEffects));
+            save("recovery-repeatability.csv",ControlledWaveStudy.repeatabilityCsv(recoveryEffects));
+            save("temporal-coverage.csv","trial,block,group,metric,unit,phase,admitted_samples,occupied_sector_bins,state\n"+temporalCoverage);
+            report=new File(folder,"contrasts.csv");
         }catch(IOException e){reason+=" · REPORT_IO_FAILED";}
         start.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);
         status.setText(reason+" · tomadas comparáveis "+completed+"/10. Arquivos privados preservados.");

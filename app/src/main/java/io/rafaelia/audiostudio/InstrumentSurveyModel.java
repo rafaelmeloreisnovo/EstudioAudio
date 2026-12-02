@@ -160,6 +160,11 @@ public final class InstrumentSurveyModel {
         ++rawCount;
     }
 
+    /** Same admission gate used by the study; no parallel permissive filter. */
+    synchronized boolean observeForStudy(String id,long epoch,long elapsed,long source,double value,double accuracy,int sector,String state){
+        long before=accepted;observe(id,epoch,elapsed,source,value,accuracy,sector,state);return accepted>before;
+    }
+
     private String rejection(Registered entry, long epochMs, long elapsedNs,
                              long sourceNs, double value, double accuracy, String state) {
         if (!"OBSERVED".equals(state)) return "SOURCE_" + state;
