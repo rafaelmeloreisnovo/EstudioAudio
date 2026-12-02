@@ -76,7 +76,11 @@ public final class MainActivity extends Activity {
     private final short[] liveWave = new short[512];
     private WaveLabPlotView liveWaveLab;
     private LiveMouthView liveMouth;
-    private Spinner liveMode, inputRoute, outputRoute;
+    private Spinner inputRoute, outputRoute;
+    private final boolean[] liveOptions = {false, false, false}; // mouth, motion, acoustic descriptors
+    private int sessionLevel;
+    private TextView acousticSummary;
+    private Button sessionSettings;
     private TextView audioHardware;
     private AudioDeviceInfo[] inputDevices,outputDevices;
     private File lastLiveReceipt;
@@ -133,6 +137,7 @@ public final class MainActivity extends Activity {
             if(frame!=null){
                 if(liveWaveLab!=null&&liveWaveLab.getVisibility()==View.VISIBLE)liveWaveLab.setSpectrum(frame.bands);
                 if(liveMouth!=null&&liveMouth.getVisibility()==View.VISIBLE)liveMouth.update(frame.rmsFs);
+                if(liveOptions[2])showAcousticSummary(frame);
             }
             if (studioWorkspaceView != null) {
                 int liveCount = recorder.copyLatest(liveWave);
@@ -167,51 +172,59 @@ public final class MainActivity extends Activity {
     private View buildUi() {
         ScrollView root = new ScrollView(this);
         root.setFillViewport(true);
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(12);
+        LinearLayout box = verticalPanel();
+        int pad = dp(10);
         box.setPadding(pad, pad, pad, dp(16));
         box.setBackgroundColor(Color.rgb(10, 13, 17));
+        TextView title = sectionLabel("EstudioAudio · WaveLab");
+        title.setTextSize(23f); box.addView(title);
+        simpleState=new TextView(this);simpleState.setTextSize(15f);
+        simpleState.setTextColor(Color.rgb(235,241,245));
+        simpleState.setText("Microfone inativo");
+        simpleState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(simpleState);
 
-        TextView title = new TextView(this);
-        title.setText("EstudioAudio");title.setTextSize(26f);title.setTextColor(Color.rgb(235,241,245));
-        title.setAccessibilityHeading(true);box.addView(title);
-        TextView intro = new TextView(this);
-        intro.setText("Grave, ouça e estude sons. Você escolhe quando captar, reproduzir ou exportar.");
-        intro.setTextSize(16f);intro.setTextColor(Color.rgb(222,229,234));box.addView(intro);
-        simpleState=new TextView(this);simpleState.setTextSize(16f);simpleState.setTextColor(Color.rgb(235,241,245));
-        simpleState.setText("Microfone inativo");simpleState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);box.addView(simpleState);
-        Button recordSimple=button("1 · Gravar áudio");recordSimple.setOnClickListener(v->{guide.stop();ensurePermissionAndRecord(false);});box.addView(recordSimple);
-        Button stopSimple=button("2 · Parar e guardar original privado");stopSimple.setOnClickListener(v->stopPrivateCapture());box.addView(stopSimple);
-        Button masterSimple=button("Parar e criar áudio na biblioteca de mídia");masterSimple.setOnClickListener(v->stopAndMaster());box.addView(masterSimple);
-        Button savedMaster=button("Tratar último original guardado");savedMaster.setOnClickListener(v->masterSavedOriginal());box.addView(savedMaster);
-        Button listenSimple=button("Ouvir último áudio tratado");listenSimple.setOnClickListener(v->{guide.stop();playMaster();});box.addView(listenSimple);
-        Button stopSound=button("Parar som ou teste acústico");stopSound.setOnClickListener(v->stopSoundAndCountdown());box.addView(stopSound);
-        Button care=button("Privacidade, audição e uso acompanhado");care.setOnClickListener(v->new android.app.AlertDialog.Builder(this)
-            .setTitle("Uso seguro e consciente").setMessage("Peça autorização antes de gravar outras pessoas. Crianças devem usar com acompanhamento de responsável. Não grave nomes, conversas íntimas ou dados pessoais sem necessidade. O áudio original fica na área privada; criar áudio tratado salva na biblioteca de mídia. Compartilhar abre outro aplicativo. Use volume baixo, não use fones em testes acústicos e interrompa se sentir desconforto. Este aviso não verifica idade nem substitui supervisão.")
-            .setPositiveButton("Entendi",null).show());box.addView(care);
-        // Optional, read-only product discovery; never interrupts an audio flight.
-        Button discover = button("◈  EstudioAudio · Visão, recursos e links");
-        discover.setContentDescription("Abrir telas de recursos, confiança e links do EstudioAudio");
-        discover.setMinHeight(dp(52));
-        discover.setOnClickListener(v -> {
-            if (recorder != null || processingGate.busy() ||
-                    calibrationRunning || evidenceRunning) {
-                status.setText("STUDIO_DISCOVER_BLOCKED · finalize a sessão de áudio primeiro");
-                return;
-            }
-            startActivity(new Intent(this, StudioDiscoverActivity.class));
-        });
-        box.addView(discover, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
+        buildLiveStudio(box);
+        LinearLayout transport=row();
+        Button recordSimple=button("● REC");recordSimple.setContentDescription("Gravar áudio");
+        recordSimple.setOnClickListener(v->{guide.stop();ensurePermissionAndRecord(false);});
+        Button stopSimple=button("■ Parar");stopSimple.setContentDescription("Parar e guardar original privado");
+        stopSimple.setOnClickListener(v->stopPrivateCapture());
+        transport.addView(recordSimple,weight());transport.addView(stopSimple,weight());box.addView(transport);
+        LinearLayout playbackRow=row();
+        Button listenSimple=button("▶ Ouvir");listenSimple.setOnClickListener(v->{guide.stop();playMaster();});
+        Button stopSound=button("Parar som");stopSound.setOnClickListener(v->stopSoundAndCountdown());
+        playbackRow.addView(listenSimple,weight());playbackRow.addView(stopSound,weight());box.addView(playbackRow);
         status = new TextView(this);
-        status.setTextSize(14f);
-        status.setTextColor(Color.rgb(188, 200, 209));
-        status.setPadding(dp(6), dp(3), dp(6), dp(8));
-        box.addView(status);
+        status.setTextSize(14f);status.setTextColor(Color.rgb(188,200,209));
+        status.setPadding(dp(4),dp(3),dp(4),dp(4));box.addView(status);
 
+        LinearLayout nav=row();
+        sessionSettings=button("Configurar sessão");sessionSettings.setOnClickListener(v->showSessionOptions());
+        Button moreToggle=button("Avançado");
+        nav.addView(sessionSettings,weight());nav.addView(moreToggle,weight());box.addView(nav);
+        Button help=button("Manual");
+        help.setOnClickListener(v->showCompactManual());box.addView(help);
+
+        LinearLayout advancedPanel=verticalPanel();advancedPanel.setVisibility(View.GONE);box.addView(advancedPanel);
+        moreToggle.setOnClickListener(v->togglePanel(advancedPanel,moreToggle,"Avançado","Recolher avançado"));
+        Button masterSimple=button("Parar e criar áudio na biblioteca de mídia");
+        masterSimple.setOnClickListener(v->stopAndMaster());advancedPanel.addView(masterSimple);
+        Button savedMaster=button("Tratar último original guardado");
+        savedMaster.setOnClickListener(v->masterSavedOriginal());advancedPanel.addView(savedMaster);
+        Button importAudio=button("Importar áudio e tratar");importAudio.setOnClickListener(v->pickAudio());advancedPanel.addView(importAudio);
+        advancedPanel.addView(sectionLabel("Perfil de processamento"));
+        profileSpinner=new Spinner(this);
+        ArrayAdapter<String> profiles=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,PROFILES);
+        profiles.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        profileSpinner.setAdapter(profiles);advancedPanel.addView(profileSpinner);
+        buildAudioRoutes(advancedPanel);
+        Button study=button("WaveLab · estudo controlado");study.setOnClickListener(v->openIdleModule(ControlledWaveStudyActivity.class));advancedPanel.addView(study);
+        Button instruments=button("Instrumentos e sensores");instruments.setOnClickListener(v->openIdleModule(InstrumentSurveyActivity.class));advancedPanel.addView(instruments);
+        Button timbre=button("Timbre · analisar WAV autorizado");timbre.setOnClickListener(v->openIdleModule(TimbreLearningLabActivity.class));advancedPanel.addView(timbre);
+        Button discover=button("Recursos e informações");discover.setOnClickListener(v->openIdleModule(StudioDiscoverActivity.class));advancedPanel.addView(discover);
+
+        Button technical=button("Painel técnico");advancedPanel.addView(technical);
         studioWorkspaceView = new StudioWorkspaceView(this);
         studioWorkspaceView.setCalibrationState(
                 "CAL=DIGITAL+RELATIVE | ABS_SPL=PENDING_PHYSICAL_REFERENCE");
@@ -238,54 +251,74 @@ public final class MainActivity extends Activity {
             }
         });
         refreshSystemPanel();
-        box.addView(studioWorkspaceView,
+        advancedPanel.addView(studioWorkspaceView,
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        Button technical=button("Painel técnico · mostrar");
-        box.addView(technical,box.indexOfChild(studioWorkspaceView));
         studioWorkspaceView.setVisibility(View.GONE);
-        technical.setOnClickListener(v->togglePanel(studioWorkspaceView,technical,"Painel técnico · mostrar","Painel técnico · recolher"));
-        buildLiveStudio(box);
-        TextView profileLabel = sectionLabel("PERFIL DE PROCESSAMENTO · não é classificação de qualidade");
-        box.addView(profileLabel);
+        technical.setOnClickListener(v->togglePanel(studioWorkspaceView,technical,"Painel técnico","Recolher painel"));
+        Button narrationToggle=button("Narração e leitura guiada");advancedPanel.addView(narrationToggle);
+        LinearLayout narrationPanel=verticalPanel();narrationPanel.setVisibility(View.GONE);
+        buildNarrationPanel(narrationPanel);advancedPanel.addView(narrationPanel);
+        narrationToggle.setOnClickListener(v->togglePanel(narrationPanel,narrationToggle,"Narração e leitura guiada","Recolher narração"));
+        Button tools=button("Calibração, provas e exportação");advancedPanel.addView(tools);
+        LinearLayout toolsPanel=verticalPanel();toolsPanel.setVisibility(View.GONE);
+        buildAdvancedPanel(toolsPanel);advancedPanel.addView(toolsPanel);
+        tools.setOnClickListener(v->togglePanel(toolsPanel,tools,"Calibração, provas e exportação","Recolher ferramentas"));
+        root.addView(box);refreshReadyState();return root;
+    }
 
-        profileSpinner = new Spinner(this);
-        ArrayAdapter<String> profiles = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, PROFILES);
-        profiles.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        profileSpinner.setAdapter(profiles);
-        box.addView(profileSpinner);
+    private void openIdleModule(Class<?> activity) {
+        if(recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning||playback.isPlaying()){
+            status.setText("Finalize a sessão atual antes de abrir outro módulo.");return;
+        }
+        guide.stop();startActivity(new Intent(this,activity));
+    }
 
-        LinearLayout utilityRow = verticalPanel();
-        Button narrationToggle = button("Narração e leitura guiada");
-        Button importAudio = button("Importar áudio e criar versão tratada");
-        Button moreToggle = button("Ferramentas avançadas e exportação");
-        utilityRow.addView(narrationToggle);
-        utilityRow.addView(importAudio);
-        utilityRow.addView(moreToggle);
-        box.addView(utilityRow);
+    private void showCompactManual() {
+        new android.app.AlertDialog.Builder(this).setTitle("Manual · EstudioAudio")
+            .setMessage("1. Configure a sessão, se desejar. O espectro permanece visível.\n\n2. Toque REC e confirme o microfone. Parar preserva o original privado.\n\n3. Avançado: tratamento, rotas, timbre, instrumentos, estudo controlado e exportação.\n\n4. Voz-guia: somente síntese robótica experimental, sem perfil de locutor aplicado. Timbre analisa características acústicas, não identidade.\n\n5. dBFS não é SPL. Boca 3D é metáfora do envelope; movimento não é diagnóstico.\n\n6. Grave outras pessoas só com autorização. Menores com responsável. Testes acústicos: sem fones, volume baixo, longe do ouvido; pare se houver desconforto. Exportação é explícita.")
+            .setPositiveButton("Fechar",null).show();
+    }
 
-        LinearLayout narrationPanel = verticalPanel();
-        narrationPanel.setVisibility(View.GONE);
-        buildNarrationPanel(narrationPanel);
-        box.addView(narrationPanel);
+    private void showSessionOptions() {
+        if(recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning){
+            status.setText("Configuração bloqueada durante a sessão.");return;
+        }
+        LinearLayout choices=verticalPanel();choices.setPadding(dp(16),dp(8),dp(16),dp(8));
+        Spinner level=new Spinner(this);
+        ArrayAdapter<String> levels=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+            new String[]{"Simples","Intermediário","Avançado","Expert / pesquisador"});
+        levels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        level.setAdapter(levels);level.setSelection(sessionLevel);choices.addView(level);
+        String[] labels={"Boca 3D · envelope","Voz × movimento · acelerômetro","Timbre · descritores do espectro"};
+        android.widget.CheckBox[] checks=new android.widget.CheckBox[labels.length];
+        for(int i=0;i<labels.length;i++){
+            checks[i]=new android.widget.CheckBox(this);checks[i].setText(labels[i]);
+            checks[i].setMinHeight(dp(48));checks[i].setChecked(liveOptions[i]);choices.addView(checks[i]);
+        }
+        final int[] last={sessionLevel};
+        level.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
+                if(pos==last[0])return;last[0]=pos;
+                checks[0].setChecked(pos>=2);checks[1].setChecked(false);checks[2].setChecked(pos>=1);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent){}
+        });
+        new android.app.AlertDialog.Builder(this).setTitle("O que observar nesta sessão?")
+            .setView(choices).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{
+                sessionLevel=level.getSelectedItemPosition();
+                for(int i=0;i<checks.length;i++)liveOptions[i]=checks[i].isChecked();
+                applyLiveOptions();
+            }).show();
+    }
 
-        LinearLayout advancedPanel = verticalPanel();
-        advancedPanel.setVisibility(View.GONE);
-        buildAdvancedPanel(advancedPanel);
-        box.addView(advancedPanel);
-
-        narrationToggle.setOnClickListener(v ->
-                togglePanel(narrationPanel, narrationToggle, "Narração e leitura guiada", "Recolher narração"));
-        importAudio.setOnClickListener(v -> pickAudio());
-        moreToggle.setOnClickListener(v ->
-                togglePanel(advancedPanel, moreToggle, "Ferramentas avançadas e exportação", "Recolher ferramentas"));
-
-        root.addView(box);
-        refreshReadyState();
-        return root;
+    private void applyLiveOptions() {
+        liveMouth.setVisibility(liveOptions[0]?View.VISIBLE:View.GONE);
+        voiceBodyField.setVisibility(liveOptions[1]?View.VISIBLE:View.GONE);
+        acousticSummary.setVisibility(liveOptions[2]?View.VISIBLE:View.GONE);
+        acousticSummary.setText("Timbre · aguardando janela PCM");
     }
 
     private void buildNarrationPanel(LinearLayout panel) {
@@ -309,41 +342,19 @@ public final class MainActivity extends Activity {
         Button recordNarration = button("Record narration");
         recordNarration.setOnClickListener(v -> { guide.stop(); ensurePermissionAndRecord(true); });
         Button stopText = button("Stop text");
-        Button voiceGuide = button("Voice guide · experimental");
-        voiceGuide.setOnClickListener(v -> {
-            if (guide.isPlaying()) {
-                guide.stop();
-                status.setText("Synthetic voice guide stopped.");
-            } else if (recorder != null || processingGate.busy() || calibrationRunning) {
-                status.setText("VOICE_GUIDE_BLOCKED · microphone/DSP session active");
-            } else {
-                String text = scriptEdit.getText().toString();
-                if (guide.play(text)) {
-                    status.setText("Experimental synthetic phonetic guide · NOT natural TTS");
-                } else {
-                    status.setText("VOICE_GUIDE_BLOCKED · empty/oversize script or busy playback");
-                }
-            }
-        });
         stopText.setOnClickListener(v -> stopPrompter());
         controls.addView(loadScript, weight());
         controls.addView(recordNarration, weight());
         controls.addView(stopText, weight());
         panel.addView(controls);
-        panel.addView(voiceGuide);
-        // Separate A/B option; does not request microphone/storage or auto-play.
-        Button robotGuide = button("Voz robótica · cadência experimental");
+        Button robotGuide = button("Voz-guia robótica · experimental");
         robotGuide.setOnClickListener(v -> {
-            if (guide.isPlaying()) {
-                guide.stop();
-                status.setText("Voz robótica interrompida.");
-            } else if (recorder != null || processingGate.busy() || calibrationRunning) {
-                status.setText("ROBOT_GUIDE_BLOCKED · microphone/DSP session active");
+            if (guide.isPlaying()) { guide.stop();status.setText("Voz robótica interrompida."); }
+            else if (recorder != null || processingGate.busy() || calibrationRunning || evidenceRunning) {
+                status.setText("ROBOT_GUIDE_BLOCKED · sessão ativa");
             } else if (guide.playRobotic(scriptEdit.getText().toString())) {
-                status.setText("Voz robótica experimental · pausas ampliadas; inteligibilidade NÃO VALIDADA");
-            } else {
-                status.setText("ROBOT_GUIDE_BLOCKED · texto inválido ou sessão ocupada");
-            }
+                status.setText("Síntese robótica fixa · sem perfil vocal · inteligibilidade NÃO VALIDADA");
+            } else {status.setText("ROBOT_GUIDE_BLOCKED · texto inválido ou sessão ocupada");}
         });
         panel.addView(robotGuide);
         // Explicit educational preset only; never starts AudioTrack or records.
@@ -401,78 +412,38 @@ public final class MainActivity extends Activity {
 
 
     private void buildLiveStudio(LinearLayout box) {
-        box.addView(sectionLabel("ESTÚDIO AO VIVO · WaveLab acompanha REC"));
-        audioHardware=new TextView(this);audioHardware.setTextColor(Color.rgb(188,200,209));audioHardware.setTextSize(12f);box.addView(audioHardware);
-        liveMode=new Spinner(this);
-        ArrayAdapter<String> modes=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
-                new String[]{"Áudio · espectro ao vivo","Boca 3D · metáfora do envelope","Voz × corpo · filamentos","Somente painel","WaveLab · experimento controlado","Instrumentos · sensores e rádios"});
-        modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);liveMode.setAdapter(modes);box.addView(liveMode,box.indexOfChild(studioWorkspaceView));
-        liveWaveLab=new WaveLabPlotView(this);liveWaveLab.setSpectralOnly();box.addView(liveWaveLab,new LinearLayout.LayoutParams(-1,dp(220)));
-        liveMouth=new LiveMouthView(this);liveMouth.setVisibility(View.GONE);box.addView(liveMouth,new LinearLayout.LayoutParams(-1,dp(180)));
-        voiceBodyToggle = button("▶ Observar voz + movimento (durante REC)");
-        voiceBodyToggle.setOnClickListener(v -> {
-            if (voiceBodyActive) {
-                stopVoiceBodyObservation();
-                return;
-            }
-            if (recorder == null || processingGate.busy() || calibrationRunning ||
-                    evidenceRunning) {
-                status.setText("VOICE_BODY_BLOCKED · iniciar REC primeiro; sem segunda captura");
-                return;
-            }
-            // Explicit opt-in. Unavailable accelerometer is displayed, never invented.
-            voiceBodyProbe = VoiceBodyMotionProbe.begin(this);
-            voiceBodyActive = true;
-            voiceBodyField.setVisibility(View.VISIBLE);
-            voiceBodyToggle.setText("■ Parar observação voz + movimento");
-            status.setText("VOICE_BODY=OBSERVING · PCM existente + μ∆ local" +
-                    "\nPULSO=TOKEN_VAZIO · STRESS=TOKEN_VAZIO · sem exportação");
-        });
-        box.addView(voiceBodyToggle);
-        voiceBodyField = new VoiceBodyFieldView(this);
-        voiceBodyField.setVisibility(View.GONE);
-        box.addView(voiceBodyField, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(228)));
+        liveWaveLab=new WaveLabPlotView(this);liveWaveLab.setSpectralOnly();
+        liveWaveLab.setContentDescription("Espectro relativo PCM, seis bandas Goertzel, não SPL");
+        box.addView(liveWaveLab,new LinearLayout.LayoutParams(-1,dp(180)));
+        acousticSummary=new TextView(this);acousticSummary.setTextColor(Color.rgb(215,232,242));
+        acousticSummary.setTextSize(14f);box.addView(acousticSummary);
+        liveMouth=new LiveMouthView(this);
+        box.addView(liveMouth,new LinearLayout.LayoutParams(-1,dp(150)));
+        voiceBodyField=new VoiceBodyFieldView(this);
+        box.addView(voiceBodyField,new LinearLayout.LayoutParams(-1,dp(180)));
+        applyLiveOptions();
+    }
 
-
-
-        voiceBodyToggle.setVisibility(View.GONE);
-        Button openLayer=button("Abrir módulo selecionado");
-        openLayer.setVisibility(View.GONE);box.addView(openLayer,box.indexOfChild(studioWorkspaceView));
-        openLayer.setOnClickListener(v->{
-            if(recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning||playback.isPlaying()){
-                status.setText("Finalize a sessão atual antes de abrir outro módulo.");return;
-            }
-            guide.stop();
-            if(liveMode.getSelectedItemPosition()==4)startActivity(new Intent(this,ControlledWaveStudyActivity.class));
-            else if(liveMode.getSelectedItemPosition()==5)startActivity(new Intent(this,InstrumentSurveyActivity.class));
-        });
-        liveMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            @Override public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
-                openLayer.setVisibility(pos>=4?View.VISIBLE:View.GONE);
-                liveWaveLab.setVisibility(pos==0?View.VISIBLE:View.GONE);
-                liveMouth.setVisibility(pos==1?View.VISIBLE:View.GONE);
-                voiceBodyToggle.setVisibility(pos==2?View.VISIBLE:View.GONE);
-                voiceBodyField.setVisibility(pos==2?View.VISIBLE:View.GONE);
-                if(pos!=2)stopVoiceBodyObservation();
-                // Selecting a visual layer alone never starts sensor observation.
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent){}
-        });
-        LinearLayout details=verticalPanel();details.setVisibility(View.GONE);
-        Button detailsButton=button("Rotas de áudio e exportação ▾");
-        detailsButton.setOnClickListener(v->details.setVisibility(details.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        box.addView(detailsButton);box.addView(details);
-        LinearLayout routes=row();
-        inputRoute=new Spinner(this);outputRoute=new Spinner(this);
-        routes.addView(inputRoute,weight());routes.addView(outputRoute,weight());
-        details.addView(routes);
+    private void buildAudioRoutes(LinearLayout details) {
+        audioHardware=new TextView(this);audioHardware.setTextColor(Color.rgb(188,200,209));audioHardware.setTextSize(12f);details.addView(audioHardware);
+        LinearLayout routes=row();inputRoute=new Spinner(this);outputRoute=new Spinner(this);
+        routes.addView(inputRoute,weight());routes.addView(outputRoute,weight());details.addView(routes);
         Button refresh=button("Atualizar entradas e saídas");refresh.setOnClickListener(v->{
             if(recorder==null&&!playback.isPlaying()&&!calibrationRunning)refreshAudioRoutes();
         });details.addView(refresh);
-        Button export=button("Exportar PCM original + WaveLab CSV");
-        export.setOnClickListener(v->exportLiveSession());details.addView(export);
+        Button export=button("Exportar PCM original + WaveLab CSV");export.setOnClickListener(v->exportLiveSession());details.addView(export);
         refreshAudioRoutes();
+    }
+
+    private void showAcousticSummary(LiveWaveEvidence.Frame frame) {
+        int strongest=-1;double max=Double.NEGATIVE_INFINITY;
+        for(int i=0;i<frame.bands.length;i++){
+            double value=frame.bands[i];if(Double.isFinite(value)&&value>max){max=value;strongest=i;}
+        }
+        String band=strongest<0?"TOKEN_VAZIO":WaveLabCore.BANDS_HZ[strongest]+" Hz";
+        acousticSummary.setText("Timbre · banda mais forte entre as 6: "+band+
+            "\nRMS "+Math.round(frame.rmsFs*100)+"% FS · pico "+Math.round(frame.peakFs*100)+
+            "% FS · janela até amostra "+frame.endSample+"\nNão é F0 nem identificação de voz.");
     }
 
     private void refreshAudioRoutes(){
@@ -816,7 +787,7 @@ public final class MainActivity extends Activity {
     private void ensurePermissionAndRecord(boolean narration) {
         if(!foreground||recorder!=null||calibrationRunning||evidenceRunning||processingGate.busy())return;
         new android.app.AlertDialog.Builder(this).setTitle("Iniciar gravação?")
-            .setMessage("O microfone será ativado. Grave outras pessoas somente com autorização. Para menores, use com um responsável. Parar guarda o original em área privada; criar versão tratada salva na biblioteca de mídia.")
+            .setMessage("O microfone será ativado. Grave outras pessoas somente com autorização. Para menores, use com um responsável. Parar guarda o original em área privada; criar versão tratada salva na biblioteca de mídia." + (liveOptions[1]?" A observação de movimento selecionada usa o acelerômetro durante REC.":""))
             .setNegativeButton("Cancelar",null).setPositiveButton("Gravar",(d,v)->requestRecordAfterConsent(narration)).show();
     }
     private void requestRecordAfterConsent(boolean narration) {
@@ -1169,7 +1140,8 @@ public final class MainActivity extends Activity {
             recorder.setPreferredInput(selectedRoute(inputRoute,inputDevices));
             recorder.start();
             liveWaveLab.clearSpectrum();liveMouth.update(0);
-            inputRoute.setEnabled(false);outputRoute.setEnabled(false);
+            inputRoute.setEnabled(false);outputRoute.setEnabled(false);sessionSettings.setEnabled(false);
+            if(liveOptions[1]){voiceBodyProbe=VoiceBodyMotionProbe.begin(this);voiceBodyActive=true;}
             simpleState.setText("Microfone ativo · toque Parar para encerrar");
 
             telemetryRunning = true;
@@ -1185,9 +1157,10 @@ public final class MainActivity extends Activity {
                 startPrompter();
             }
         } catch (Exception e) {
+            stopVoiceBodyObservation();
             if (recorder != null) recorder.stop();
             recorder = null;
-            inputRoute.setEnabled(true);outputRoute.setEnabled(true);
+            inputRoute.setEnabled(true);outputRoute.setEnabled(true);sessionSettings.setEnabled(true);
             telemetryRunning = false;
             simpleState.setText("Microfone inativo");
             status.setText("Não foi possível gravar · " + e.getMessage());
@@ -1232,7 +1205,7 @@ public final class MainActivity extends Activity {
         String instrumentationState=recorder.instrumentationState();
         recorder = null;
         simpleState.setText("Microfone inativo");
-        inputRoute.setEnabled(true);outputRoute.setEnabled(true);
+        inputRoute.setEnabled(true);outputRoute.setEnabled(true);sessionSettings.setEnabled(true);
         if (!captureComplete) {
             status.setText("CAPTURE_INVALID — read/write failure or worker not drained. " +
                     "Raw PCM preserved for diagnostics; mastering blocked.");
