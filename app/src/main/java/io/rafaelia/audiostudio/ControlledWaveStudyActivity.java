@@ -77,10 +77,15 @@ public final class ControlledWaveStudyActivity extends Activity {
         box.setPadding(pad,pad,pad,pad);scroll.addView(box);setContentView(scroll);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         TextView heading=label(box,"WaveLab Ω · Experimento controlado",22);heading.setAccessibilityHeading(true);
-        label(box,"Dois blocos aleatorizados: ambiente sem reprodução, reprodução silenciosa (sham), 250, 1000 e 4000 Hz. Pré / durante / pós: 4 s cada. Volume baixo; retire fones, não aproxime o aparelho do ouvido. Interrompa se desconfortável. Sem SPL calibrado.",14);
+        TextView safety=label(box,"Dois blocos aleatorizados: ambiente sem reprodução, reprodução silenciosa (sham), 250, 1000 e 4000 Hz. Pré / durante / pós: 4 s cada. Volume baixo; retire fones, não aproxime o aparelho do ouvido. Interrompa se desconfortável. Sem SPL calibrado.",14);
         preset=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
             new String[]{"Áudio + sensores + energia (padrão)","Áudio + sensores + energia + rádio/GNSS passivos"});
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);preset.setAdapter(adapter);box.addView(preset);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);preset.setAdapter(adapter);
+        plot=new WaveLabPlotView(this);plot.setSpectralOnly();box.addView(plot,new LinearLayout.LayoutParams(-1,pad*17));
+        Button configure=button(box,"Configurar estudo");
+        configure.setOnClickListener(v->{if(!running&&!reportIo)new android.app.AlertDialog.Builder(this).setTitle("Instrumentação").setSingleChoiceItems(new String[]{"Áudio + sensores + energia","Incluir rádio/GNSS passivos"},preset.getSelectedItemPosition(),(dialog,which)->{preset.setSelection(which);dialog.dismiss();}).setNegativeButton("Cancelar",null).show();});
+        safety.setVisibility(android.view.View.GONE);
+        Button help=button(box,"Manual do estudo");help.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Protocolo e segurança").setMessage(safety.getText()).setPositiveButton("Fechar",null).show());
         collector=new InstrumentSurveyCollector(this,(id,epoch,elapsed,source,value,accuracy,sector,stateCode)->{
             if(!running)return;
             if(stateCode.contains("CONTEXT_CHANGED")||stateCode.contains("HANDOVER"))invalidContext.add(id);
@@ -97,7 +102,6 @@ public final class ControlledWaveStudyActivity extends Activity {
         history=button(box,"Histórico · últimos 20 estudos com manifesto");
         history.setOnClickListener(v->showHistory());
         status=label(box,"Pronto · nenhum microfone ou rádio iniciado.",14);
-        plot=new WaveLabPlotView(this);plot.setSpectralOnly();box.addView(plot,new LinearLayout.LayoutParams(-1,pad*17));
         results=label(box,"Resultados: aguardando execução.",13);
     }
     private void chooseReport(File selectedFolder){
