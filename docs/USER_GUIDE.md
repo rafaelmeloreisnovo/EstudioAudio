@@ -6,7 +6,7 @@
 2. **REC**: confirme a captação e autorize o microfone, quando solicitado. Após a primeira autorização, toque REC novamente.
 3. **Parar**: encerra e guarda o PCM original privado; o CSV WaveLab existente acompanha a captura.
 
-O espectro permanece na tela principal. Ouvir reproduz o último áudio tratado; Parar som interrompe reprodução/solicita cancelamento acústico. Não há reprodução automática.
+Os controles REC, Parar, Ouvir e Parar som ficam fixos acima da área rolável. O espectro permanece na tela principal. Ouvir reproduz o último áudio tratado; Parar som interrompe reprodução/solicita cancelamento acústico. Não há reprodução automática.
 
 ## Níveis de uso
 
@@ -25,7 +25,7 @@ Tratamento do último original, importação, perfil de processamento, entradas 
 
 ## Timbre e voz
 
-O painel exibe a banda de maior amplitude entre seis bandas Goertzel, RMS e pico relativos da mesma janela PCM. Não é estimador F0, reconhecimento de locutor ou classificador de voz. O laboratório WAV continua separado, com descritores de energia e cruzamentos de zero; nenhum perfil de referência é aplicado à síntese. A voz-guia usa somente o sintetizador robótico existente; metalização perceptual, inteligibilidade e não confusão com voz humana exigem teste físico. Nenhuma clonagem ou deepfake.
+O painel exibe a banda de maior amplitude entre seis bandas Goertzel, RMS e pico relativos da mesma janela PCM. Não é estimador F0, reconhecimento de locutor ou classificador de voz. O laboratório WAV continua separado, com descritores de energia e cruzamentos de zero; nenhum perfil de referência é aplicado à síntese. A voz-guia usa somente o sintetizador robótico, com modulação fixa por portadora quadrada de 1 kHz no núcleo C, ganho de 3/4 e estado existente. Percepção de metalização, inteligibilidade e não confusão com voz humana exigem teste físico. Nenhuma clonagem ou deepfake.
 
 ## Estudo científico
 
