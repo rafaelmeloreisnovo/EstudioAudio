@@ -81,3 +81,5 @@ echo 'INCLUSIVE_STUDIO_SOURCE_CONTRACT=PASS_SCOPED'
 grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(this)' "$main" || fail 'ACOUSTIC_OUTPUT_INVENTORY_GUARD_MISSING'
 grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(this)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVELAB_OUTPUT_INVENTORY_GUARD_MISSING'
 grep -Fq 'LiveWaveEvidence.verifyFiles(raw,receipt);runOnUiThread' "$main" || fail 'SAVED_PRIVATE_MASTER_NOT_VERIFIED'
+
+grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(ControlledWaveStudyActivity.this)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVELAB_TICK_CONTEXT_MISSING'

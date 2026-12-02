@@ -184,7 +184,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private final Runnable tick=new Runnable(){@Override public void run(){
         if(!running)return;
         try{
-            if(!StudioHearingGuard.speakerOnlyCandidate(this)){finishStudy("OUTPUT_ROUTE_SAFETY_STOP");return;}
+            if(!StudioHearingGuard.speakerOnlyCandidate(ControlledWaveStudyActivity.this)){finishStudy("OUTPUT_ROUTE_SAFETY_STOP");return;}
             long now=SystemClock.elapsedRealtimeNanos();
             if(now>=deadline){
                 closePhase(now);
