@@ -172,17 +172,19 @@ public final class MainActivity extends Activity {
     private View buildUi() {
         ScrollView root = new ScrollView(this);
         root.setFillViewport(true);
+        LinearLayout shell=verticalPanel();shell.setBackgroundColor(Color.rgb(10,13,17));
+        shell.setPadding(dp(10),dp(4),dp(10),0);
         LinearLayout box = verticalPanel();
         int pad = dp(10);
         box.setPadding(pad, pad, pad, dp(16));
         box.setBackgroundColor(Color.rgb(10, 13, 17));
         TextView title = sectionLabel("EstudioAudio · WaveLab");
-        title.setTextSize(23f); box.addView(title);
+        title.setTextSize(23f); shell.addView(title);
         simpleState=new TextView(this);simpleState.setTextSize(15f);
         simpleState.setTextColor(Color.rgb(235,241,245));
         simpleState.setText("Microfone inativo");
         simpleState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        box.addView(simpleState);
+        shell.addView(simpleState);
 
         buildLiveStudio(box);
         LinearLayout transport=row();
@@ -190,11 +192,11 @@ public final class MainActivity extends Activity {
         recordSimple.setOnClickListener(v->{guide.stop();ensurePermissionAndRecord(false);});
         Button stopSimple=button("■ Parar");stopSimple.setContentDescription("Parar e guardar original privado");
         stopSimple.setOnClickListener(v->stopPrivateCapture());
-        transport.addView(recordSimple,weight());transport.addView(stopSimple,weight());box.addView(transport);
+        transport.addView(recordSimple,weight());transport.addView(stopSimple,weight());shell.addView(transport);
         LinearLayout playbackRow=row();
         Button listenSimple=button("▶ Ouvir");listenSimple.setOnClickListener(v->{guide.stop();playMaster();});
         Button stopSound=button("Parar som");stopSound.setOnClickListener(v->stopSoundAndCountdown());
-        playbackRow.addView(listenSimple,weight());playbackRow.addView(stopSound,weight());box.addView(playbackRow);
+        playbackRow.addView(listenSimple,weight());playbackRow.addView(stopSound,weight());shell.addView(playbackRow);
         status = new TextView(this);
         status.setTextSize(14f);status.setTextColor(Color.rgb(188,200,209));
         status.setPadding(dp(4),dp(3),dp(4),dp(4));box.addView(status);
@@ -206,6 +208,10 @@ public final class MainActivity extends Activity {
         Button help=button("Manual");
         help.setOnClickListener(v->showCompactManual());box.addView(help);
 
+        // Optional panels follow navigation; transport never scrolls away.
+        for(View layer:new View[]{acousticSummary,liveMouth,voiceBodyField}){
+            android.view.ViewGroup.LayoutParams lp=layer.getLayoutParams();box.removeView(layer);box.addView(layer,lp);
+        }
         LinearLayout advancedPanel=verticalPanel();advancedPanel.setVisibility(View.GONE);box.addView(advancedPanel);
         moreToggle.setOnClickListener(v->togglePanel(advancedPanel,moreToggle,"Avançado","Recolher avançado"));
         Button masterSimple=button("Parar e criar áudio na biblioteca de mídia");
@@ -266,7 +272,7 @@ public final class MainActivity extends Activity {
         LinearLayout toolsPanel=verticalPanel();toolsPanel.setVisibility(View.GONE);
         buildAdvancedPanel(toolsPanel);advancedPanel.addView(toolsPanel);
         tools.setOnClickListener(v->togglePanel(toolsPanel,tools,"Calibração, provas e exportação","Recolher ferramentas"));
-        root.addView(box);refreshReadyState();return root;
+        root.addView(box);shell.addView(root,new LinearLayout.LayoutParams(-1,0,1f));refreshReadyState();return shell;
     }
 
     private void openIdleModule(Class<?> activity) {
@@ -278,7 +284,7 @@ public final class MainActivity extends Activity {
 
     private void showCompactManual() {
         new android.app.AlertDialog.Builder(this).setTitle("Manual · EstudioAudio")
-            .setMessage("1. Configure a sessão, se desejar. O espectro permanece visível.\n\n2. Toque REC e confirme o microfone. Parar preserva o original privado.\n\n3. Avançado: tratamento, rotas, timbre, instrumentos, estudo controlado e exportação.\n\n4. Voz-guia: somente síntese robótica experimental, sem perfil de locutor aplicado. Timbre analisa características acústicas, não identidade.\n\n5. dBFS não é SPL. Boca 3D é metáfora do envelope; movimento não é diagnóstico.\n\n6. Grave outras pessoas só com autorização. Menores com responsável. Testes acústicos: sem fones, volume baixo, longe do ouvido; pare se houver desconforto. Exportação é explícita.")
+            .setMessage("1. Configure a sessão, se desejar. O espectro permanece visível.\n\n2. Toque REC e confirme o microfone. Parar preserva o original privado.\n\n3. Avançado: tratamento, rotas, timbre, instrumentos, estudo controlado e exportação.\n\n4. Voz-guia: somente síntese metálica experimental, sem perfil de locutor aplicado. Timbre analisa características acústicas, não identidade.\n\n5. dBFS não é SPL. Boca 3D é metáfora do envelope; movimento não é diagnóstico.\n\n6. Grave outras pessoas só com autorização. Menores com responsável. Testes acústicos: sem fones, volume baixo, longe do ouvido; pare se houver desconforto. Exportação é explícita.")
             .setPositiveButton("Fechar",null).show();
     }
 
@@ -347,13 +353,13 @@ public final class MainActivity extends Activity {
         controls.addView(recordNarration, weight());
         controls.addView(stopText, weight());
         panel.addView(controls);
-        Button robotGuide = button("Voz-guia robótica · experimental");
+        Button robotGuide = button("Voz-guia metálica · experimental");
         robotGuide.setOnClickListener(v -> {
             if (guide.isPlaying()) { guide.stop();status.setText("Voz robótica interrompida."); }
             else if (recorder != null || processingGate.busy() || calibrationRunning || evidenceRunning) {
                 status.setText("ROBOT_GUIDE_BLOCKED · sessão ativa");
             } else if (guide.playRobotic(scriptEdit.getText().toString())) {
-                status.setText("Síntese robótica fixa · sem perfil vocal · inteligibilidade NÃO VALIDADA");
+                status.setText("Síntese metálica fixa · sem perfil vocal · percepção NÃO VALIDADA");
             } else {status.setText("ROBOT_GUIDE_BLOCKED · texto inválido ou sessão ocupada");}
         });
         panel.addView(robotGuide);
