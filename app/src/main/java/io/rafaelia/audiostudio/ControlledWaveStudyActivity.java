@@ -43,7 +43,8 @@ public final class ControlledWaveStudyActivity extends Activity {
     private String priorInput,priorOutput;
     private long priorEnd=-1;
     private boolean priorComparable;
-    private final StringBuilder lagLedger=new StringBuilder(),recoveryLedger=new StringBuilder(),residualLedger=new StringBuilder();
+    private final StringBuilder lagLedger=new StringBuilder(),recoveryLedger=new StringBuilder(),residualLedger=new StringBuilder(),temporalCoverage=new StringBuilder();
+    private final List<ControlledWaveStudy.Effect> recoveryEffects=new ArrayList<>();
     private final List<ControlledWaveStudy.Effect> effects=new ArrayList<>();
     private final long[] phaseStarts=new long[3],phaseEnds=new long[3];
     private final StringBuilder trialLedger=new StringBuilder("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
@@ -91,8 +92,8 @@ public final class ControlledWaveStudyActivity extends Activity {
         export=button(box,"Exportar relatório comparativo");export.setEnabled(false);export.setOnClickListener(v->{
             if(report==null||running)return;
             new android.app.AlertDialog.Builder(this).setTitle("Resultado experimental")
-                .setItems(new String[]{"Contrastes por tomada","Repetibilidade entre blocos","Defasagens observacionais","Recuperação pós-estímulo","Resíduos entre tomadas"},(dialog,which)->{
-                    File selected=which==0?report:new File(folder,new String[]{"contrasts.csv","repeatability.csv","temporal-lags.csv","recovery.csv","residual.csv"}[which]);
+                .setItems(new String[]{"Contrastes por tomada","Repetibilidade entre blocos","Defasagens observacionais","Recuperação pós-estímulo","Resíduos entre tomadas","Recuperação vs controles","Repetibilidade da recuperação","Cobertura dos sensores"},(dialog,which)->{
+                    File selected=which==0?report:new File(folder,new String[]{"contrasts.csv","repeatability.csv","temporal-lags.csv","recovery.csv","residual.csv","recovery-contrasts.csv","recovery-repeatability.csv","temporal-coverage.csv"}[which]);
                     if(!selected.isFile())return;
                     exportSource=selected;
                     Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/csv");
@@ -130,7 +131,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         if(running||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
         try{
             folder=null;report=null;invalidContext.clear();temporalUnits.clear();priorRecovery=null;priorEnd=-1;priorComparable=false;
-            lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);
+            lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);temporalCoverage.setLength(0);recoveryEffects.clear();
             folder=Files.createTempDirectory(getFilesDir().toPath(),"controlled-wave-").toFile();
             effects.clear();selection.clear();trialLedger.setLength(0);trialLedger.append("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
             completed=0;index=0;report=null;export.setEnabled(false);
@@ -250,12 +251,14 @@ public final class ControlledWaveStudyActivity extends Activity {
             }
         }
         boolean comparable=ok&&inputRoute!=null&&trialEligible;
+        temporalCoverage.append(temporal.coverageRows(index,plan[index],temporalUnits));
         if(comparable){
             effects.addAll(ControlledWaveStudy.effects(plan[index],pre,during,values,inputRoute,outputRoute));completed++;
             save("trial-"+index+"-temporal-bins.csv",temporal.binsCsv(index,plan[index],replay.temporalAudio));
             lagLedger.append(temporal.lagRows(index,plan[index],replay.temporalAudio));
             Map<String,StudyTemporal.Recovery> current=temporal.recovery(replay.temporalAudio);
             recoveryLedger.append(StudyTemporal.recoveryRows(index,plan[index],current));
+            recoveryEffects.addAll(StudyTemporal.recoveryEffects(plan[index],current,inputRoute,outputRoute));
             if(index>0&&priorRecovery!=null)residualLedger.append(StudyTemporal.residualRows(index,plan[index-1],plan[index],
                 priorRecovery,current,priorComparable&&java.util.Objects.equals(priorInput,inputRoute)&&
                 (priorOutput==null||outputRoute==null||java.util.Objects.equals(priorOutput,outputRoute)),phaseStarts[0]-priorEnd));
@@ -277,8 +280,11 @@ public final class ControlledWaveStudyActivity extends Activity {
             save("contrasts.csv",ControlledWaveStudy.csv(effects));
             save("repeatability.csv",ControlledWaveStudy.repeatabilityCsv(effects));
             save("temporal-lags.csv","trial,block,group,metric,unit,phase,lag_ms,pairs,r,state\n"+lagLedger);
-            save("recovery.csv","trial,block,group,metric,pre_bins,early_bins,late_bins,early_minus_pre,late_minus_pre,late_minus_early,state\n"+recoveryLedger);
-            save("residual.csv","prior_trial,trial,prior_group,group,metric,interval_ns,pre_minus_prior_pre,state\n"+residualLedger);
+            save("recovery.csv","trial,block,group,metric,unit,pre_bins,early_bins,late_bins,early_minus_pre,late_minus_pre,late_minus_early,state\n"+recoveryLedger);
+            save("residual.csv","prior_trial,trial,prior_group,group,metric,unit,planned_post_end_to_next_pre_ns,pre_minus_prior_pre,state\n"+residualLedger);
+            save("recovery-contrasts.csv",ControlledWaveStudy.csv(recoveryEffects));
+            save("recovery-repeatability.csv",ControlledWaveStudy.repeatabilityCsv(recoveryEffects));
+            save("temporal-coverage.csv","trial,block,group,metric,unit,phase,admitted_samples,occupied_sector_bins,state\n"+temporalCoverage);
             report=new File(folder,"contrasts.csv");
         }catch(IOException e){reason+=" · REPORT_IO_FAILED";}
         start.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);

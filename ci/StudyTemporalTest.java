@@ -23,6 +23,15 @@ final class StudyTemporalTest {
         ControlledWaveStudy.Trial t=new ControlledWaveStudy.Trial(0,ControlledWaveStudy.Group.HZ250);
         if(!StudyTemporal.residualRows(1,q,t,map,map,false,123).contains("TOKEN_VAZIO,NOT_COMPARABLE"))throw new AssertionError("residual guard");
         if(!StudyTemporal.residualRows(1,q,t,map,map,true,123).contains("0.0,ORDER_ASSOCIATION_NOT_CARRYOVER_PROOF"))throw new AssertionError("residual zero");
+        StudyTemporal temp=new StudyTemporal();
+        java.util.Map<String,String> expected=new java.util.LinkedHashMap<>();expected.put("sensor.0.x","m/s2");
+        if(!temp.coverageRows(0,q,expected).contains("NO_ADMITTED_INTERIOR_SAMPLE"))throw new AssertionError("unavailable coverage");
+        temp.observe("sensor.0.x@sector-1","m/s2",1,StudyTemporal.BIN_NS,3);
+        if(!temp.coverageRows(0,q,expected).contains("DURING,1,1,OBSERVED_NOT_CALIBRATED"))throw new AssertionError("coverage");
+        java.util.List<ControlledWaveStudy.Effect> re=StudyTemporal.recoveryEffects(t,map,"mic","speaker");
+        if(re.size()!=3||!ControlledWaveStudy.csv(re).contains("CONTROL_NOT_COMPARABLE"))throw new AssertionError("recovery no control");
+        re.addAll(StudyTemporal.recoveryEffects(q,map,"mic",null));
+        if(!ControlledWaveStudy.csv(re).contains("EARLY_POST-PRE_MINUS_QUIET,0.0,DESCRIPTIVE_ONLY"))throw new AssertionError("recovery control");
         System.out.println("STUDY_TEMPORAL_HOST=PASS_SCOPED");
     }
 }
