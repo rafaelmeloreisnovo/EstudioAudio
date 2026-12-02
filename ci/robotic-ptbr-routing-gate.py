@@ -9,16 +9,19 @@ native=(root/"app/src/main/java/io/rafaelia/audiostudio/NativeDsp.java").read_te
 bridge=(root/"app/src/main/cpp/jni_bridge.c").read_text(encoding="utf-8")
 manifest=(root/"app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 header=(root/"app/src/main/cpp/rfa_ptbr_core.h").read_text(encoding="utf-8")
-assert 'Button robotGuide = button("Voz robótica · cadência experimental")' in ui
+assert 'Button robotGuide = button("Voz-guia metálica · experimental")' in ui
 assert 'guide.playRobotic(scriptEdit.getText().toString())' in ui
 assert 'recorder != null || processingGate.busy() || calibrationRunning' in ui
-assert 'Button voiceGuide = button("Voice guide · experimental")' in ui
-assert 'guide.play(text)' in ui
+assert 'Button voiceGuide' not in ui
+assert 'guide.play(text)' not in ui
 assert 'ComplexNetworkNarrationPreset.ptBrScript()' in ui
-assert 'private synchronized boolean playInternal(String text, boolean robotic)' in player
-assert 'int[] state = new int[robotic ? 9 : 6]' in player
+assert 'private synchronized boolean playInternal(String text)' in player
+assert 'int[] state = new int[9]' in player
 assert 'NativeDsp.nativeRobotPtbrRender(text, state, block)' in player
-assert 'NativeDsp.nativePtbrRender(text, state, block)' in player
+assert 'NativeDsp.nativePtbrRender(' not in player
+assert 'TimbreProfileStore' not in player
+assert 'NativeDsp.nativeTimbreApply' not in player
+assert 'static native int nativePtbrRender(byte[] utf8, int[] state, short[] pcm)' in native
 assert 'static native int nativeRobotPtbrRender(byte[] utf8, int[] state, short[] pcm)' in native
 assert 'Java_io_rafaelia_audiostudio_NativeDsp_nativeRobotPtbrRender' in bridge
 assert 'rfa_ptbr_robot_render(&state' in bridge
