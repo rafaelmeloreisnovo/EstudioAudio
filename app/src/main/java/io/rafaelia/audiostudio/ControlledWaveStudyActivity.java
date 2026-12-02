@@ -58,7 +58,10 @@ public final class ControlledWaveStudyActivity extends Activity {
     private TextView status,results;
     private WaveLabPlotView plot;
     private Spinner preset;
-    private Button start,stop,export;
+    private Button start,stop,export,history;
+    private boolean reportIo;
+    private int exportIndex=-1;
+    private File exportFolder;
     private boolean running,trialEligible;
     private int index,phase;
     private long phaseStart,deadline,lastFrame=-1,nextSnapshot,seed,playCommandNs;
@@ -89,27 +92,41 @@ public final class ControlledWaveStudyActivity extends Activity {
         start=button(box,"Iniciar estudo · 10 tomadas");
         start.setOnClickListener(v->requestStart());
         stop=button(box,"Interromper e preservar");stop.setEnabled(false);stop.setOnClickListener(v->finishStudy("USER_STOP"));
-        export=button(box,"Exportar relatório comparativo");export.setEnabled(false);export.setOnClickListener(v->{
-            if(report==null||running)return;
-            new android.app.AlertDialog.Builder(this).setTitle("Resultado experimental")
-                .setItems(new String[]{"Contrastes por tomada","Repetibilidade entre blocos","Defasagens observacionais","Recuperação pós-estímulo","Resíduos entre tomadas","Recuperação vs controles","Repetibilidade da recuperação","Cobertura dos sensores"},(dialog,which)->{
-                    File selected=which==0?report:new File(folder,new String[]{"contrasts.csv","repeatability.csv","temporal-lags.csv","recovery.csv","residual.csv","recovery-contrasts.csv","recovery-repeatability.csv","temporal-coverage.csv"}[which]);
-                    if(!selected.isFile())return;
-                    exportSource=selected;
-                    Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/csv");
-                    i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,folder.getName()+"_"+selected.getName());
-                    startActivityForResult(i,EXPORT);
-                }).show();
-        });
+        export=button(box,"Exportar relatório comparativo");export.setEnabled(false);
+        export.setOnClickListener(v->{if(report!=null&&!running&&!reportIo)chooseReport(folder);});
+        history=button(box,"Histórico · últimos 20 estudos com manifesto");
+        history.setOnClickListener(v->showHistory());
         status=label(box,"Pronto · nenhum microfone ou rádio iniciado.",14);
         plot=new WaveLabPlotView(this);plot.setSpectralOnly();box.addView(plot,new LinearLayout.LayoutParams(-1,pad*17));
         results=label(box,"Resultados: aguardando execução.",13);
+    }
+    private void chooseReport(File selectedFolder){
+        if(running||reportIo)return;
+        new android.app.AlertDialog.Builder(this).setTitle("Resultado experimental · "+selectedFolder.getName())
+            .setItems(StudyReportArchive.LABELS,(dialog,which)->{
+                if(running||reportIo)return;
+                exportFolder=selectedFolder;exportIndex=which;exportSource=new File(selectedFolder,StudyReportArchive.REPORTS[which]);
+                Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/csv");
+                i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,selectedFolder.getName()+"_"+exportSource.getName());
+                startActivityForResult(i,EXPORT);
+            }).show();
+    }
+    private void showHistory(){
+        if(running||reportIo)return;
+        File[] entries=StudyReportArchive.recent(getFilesDir());
+        if(entries.length==0){status.setText("Nenhum estudo com manifesto disponível. Arquivos anteriores preservados.");return;}
+        String[] labels=new String[entries.length];for(int i=0;i<entries.length;i++)labels[i]=entries[i].getName();
+        new android.app.AlertDialog.Builder(this).setTitle("Histórico local · verificação antes da exportação")
+            .setItems(labels,(dialog,which)->chooseReport(entries[which])).show();
+    }
+    private void reportBusy(boolean busy){
+        reportIo=busy;start.setEnabled(!busy&&!running);history.setEnabled(!busy&&!running);export.setEnabled(!busy&&!running&&report!=null);
     }
     private TextView label(LinearLayout box,String value,int size){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);box.addView(v);return v;}
     private Button button(LinearLayout box,String text){Button b=new Button(this);b.setText(text);box.addView(b);return b;}
     private boolean has(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
     private void requestStart(){
-        if(running)return;
+        if(running||reportIo)return;
         List<String> permissions=new ArrayList<>();
         if(!has(Manifest.permission.RECORD_AUDIO))permissions.add(Manifest.permission.RECORD_AUDIO);
         if(preset.getSelectedItemPosition()==1&&!radioPermissionAsked){
@@ -128,7 +145,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         Files.write(file.toPath(),value.getBytes(StandardCharsets.UTF_8));
     }
     private void begin(){
-        if(running||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
+        if(running||reportIo||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
         try{
             folder=null;report=null;invalidContext.clear();temporalUnits.clear();priorRecovery=null;priorEnd=-1;priorComparable=false;
             lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);temporalCoverage.setLength(0);recoveryEffects.clear();
@@ -146,7 +163,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             StringBuilder p=new StringBuilder("schema=controlled-wave/v3\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\ntemporal=250MS_COMMON_SUPPORT_LAG_500MS_OBSERVATION_ONLY\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
             for(int i=0;i<plan.length;i++)p.append(i).append(',').append(plan[i].block).append(',').append(plan[i].group).append('\n');
             save("plan.txt",p.toString());
-            running=true;start.setEnabled(false);preset.setEnabled(false);stop.setEnabled(true);
+            running=true;start.setEnabled(false);history.setEnabled(false);preset.setEnabled(false);stop.setEnabled(true);
             startTrial();
             if(running){collector.start(selection,50000);save("sensor_metadata.csv",collector.selectedSensorMetadata());handler.post(tick);}
         }catch(Exception e){finishStudy("START_FAILED_"+e.getClass().getSimpleName());}
@@ -285,10 +302,11 @@ public final class ControlledWaveStudyActivity extends Activity {
             save("recovery-contrasts.csv",ControlledWaveStudy.csv(recoveryEffects));
             save("recovery-repeatability.csv",ControlledWaveStudy.repeatabilityCsv(recoveryEffects));
             save("temporal-coverage.csv","trial,block,group,metric,unit,phase,admitted_samples,occupied_sector_bins,state\n"+temporalCoverage);
+            StudyReportArchive.seal(folder);
             report=new File(folder,"contrasts.csv");
         }catch(IOException e){reason+=" · REPORT_IO_FAILED";}
-        start.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);
-        status.setText(reason+" · tomadas comparáveis "+completed+"/10. Arquivos privados preservados.");
+        start.setEnabled(true);history.setEnabled(true);stop.setEnabled(false);preset.setEnabled(true);export.setEnabled(report!=null);
+        status.setText(reason+" · tomadas comparáveis "+completed+"/10. Arquivos privados preservados. "+(report!=null?"Manifesto verificado.":"Manifesto não confirmado."));
         StringBuilder preview=new StringBuilder("Δ durante−pré e pós−pré; contrastes por bloco contra silêncio e sham. ").append(effects.size()).append(" efeitos descritivos. Ausência de controle comparável = TOKEN_VAZIO. Sem inferência causal ou diagnóstico.\n");
         int shown=0;for(ControlledWaveStudy.Effect e:effects)if(e.key.equals("audio.rms_fs")&&shown++<20)preview.append("\nBloco ").append(e.block+1).append(" · ").append(e.group).append(" · ").append(e.phase).append(": ").append(String.format(java.util.Locale.US,"%.5f",e.value)).append(" FS");
         results.setText(preview.toString());
@@ -296,11 +314,26 @@ public final class ControlledWaveStudyActivity extends Activity {
     @Override protected void onPause(){if(running)finishStudy("FOREGROUND_LEFT");super.onPause();}
     @Override protected void onDestroy(){if(running)finishStudy("DESTROYED");super.onDestroy();}
     @Override protected void onActivityResult(int req,int res,Intent data){
-        super.onActivityResult(req,res,data);if(req!=EXPORT||res!=RESULT_OK||data==null||data.getData()==null||exportSource==null)return;
-        final File source=exportSource;exportSource=null;
-        try(java.io.InputStream in=new java.io.FileInputStream(source);java.io.OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){
-            if(out==null)throw new IOException("export destination");byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
-            status.setText("Relatório exportado. Sem PCM ou identificadores de rádio.");
-        }catch(IOException|RuntimeException e){status.setText("Falha de exportação: "+e.getClass().getSimpleName());}
+        super.onActivityResult(req,res,data);if(req!=EXPORT)return;
+        final File source=exportSource,selectedFolder=exportFolder;final int selectedIndex=exportIndex;
+        exportSource=null;exportFolder=null;exportIndex=-1;
+        if(res!=RESULT_OK||data==null||data.getData()==null||source==null||selectedFolder==null||selectedIndex<0||running||reportIo)return;
+        final android.net.Uri destination=data.getData();reportBusy(true);status.setText("Verificando manifesto e bytes do relatório...");
+        new Thread(()->{
+            String result;boolean written=false;
+            try{
+                StudyReportArchive.Digest expected=StudyReportArchive.verify(selectedFolder)[selectedIndex];
+                try(java.io.InputStream in=new java.io.FileInputStream(source);java.io.OutputStream out=getContentResolver().openOutputStream(destination,"wt")){
+                    if(out==null)throw new IOException("export destination");
+                    if(!expected.same(StudyReportArchive.digest(in,out)))throw new IOException("source changed");
+                }
+                written=true;
+                try(java.io.InputStream in=getContentResolver().openInputStream(destination)){
+                    result=expected.same(StudyReportArchive.digest(in,null))?"EXPORT_READBACK_MATCH · SHA-256 "+expected.sha:"EXPORT_READBACK_MISMATCH";
+                }
+            }catch(IOException|RuntimeException e){result=(written?"EXPORT_READBACK_UNVERIFIED":"EXPORT_FAILED_OR_PARTIAL")+" · "+e.getClass().getSimpleName();}
+            final String message=result;
+            handler.post(()->{if(!isDestroyed()){reportBusy(false);status.setText(message);}});
+        },"rafaelia-study-export").start();
     }
 }

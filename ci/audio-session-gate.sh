@@ -61,3 +61,9 @@ grep -Fq 'StudyAudioReplay.read(trialRaw,receipt,starts,ends)' "$dir/ControlledW
 
 java -cp "$tmp" io.rafaelia.audiostudio.StudyTemporalTest
 grep -Fq 'phaseModel.observeForStudy' "$dir/ControlledWaveStudyActivity.java" || fail 'TEMPORAL_ACCEPTANCE_NOT_SHARED'
+
+# Study report custody: KAT, copy, tampering, path, missing report and immutable seal.
+javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyReportArchive.java" ci/StudyReportArchiveTest.java
+java -cp "$tmp" io.rafaelia.audiostudio.StudyReportArchiveTest
+grep -Fq 'StudyReportArchive.seal(folder)' "$dir/ControlledWaveStudyActivity.java" || fail 'STUDY_MANIFEST_NOT_WIRED'
+grep -Fq 'EXPORT_READBACK_MATCH' "$dir/ControlledWaveStudyActivity.java" || fail 'STUDY_EXPORT_NOT_VERIFIED'
