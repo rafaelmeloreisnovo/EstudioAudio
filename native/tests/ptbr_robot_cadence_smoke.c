@@ -42,6 +42,15 @@ int main(void) {
   if (a[i]>22000 || a[i]<-22000) return 4;
  }
  if (active<200U) return 5;
+ /* Exact 1 kHz carrier oracle on first vowel, independent legacy source. */
+ { rfa_ptbr_state legacy; rfa_i16 raw[64]; rfa_i32 sm=0,expected;
+   rfa_ptbr_reset(&legacy);
+   if(rfa_ptbr_render(&legacy,text,bytes,raw,64U)!=64U) return 12;
+   for(i=0U;i<64U;++i){ sm=(sm*3+(rfa_i32)raw[i])/4;expected=(sm*3)/4;
+     if((1050U-i)&8U) expected=-expected;
+     if(a[i]!=(rfa_i16)expected) return 13;
+   }
+ }
  if (whole.voice.index!=bytes || chunked.voice.index!=bytes ||
      whole.voice.remaining || chunked.voice.remaining ||
      whole.silence || chunked.silence ||
