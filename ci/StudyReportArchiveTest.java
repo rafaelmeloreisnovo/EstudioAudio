@@ -9,6 +9,7 @@ final class StudyReportArchiveTest {
         File dir=Files.createTempDirectory("study-archive-").toFile();
         try{
             for(String name:StudyReportArchive.REPORTS)Files.write(new File(dir,name).toPath(),"abc".getBytes(StandardCharsets.UTF_8));
+            for(String name:StudyReportArchive.PROVENANCE)Files.write(new File(dir,name).toPath(),"meta".getBytes(StandardCharsets.UTF_8));
             StudyReportArchive.seal(dir);
             StudyReportArchive.Digest[] d=StudyReportArchive.verify(dir);
             if(d.length!=8||d[0].bytes!=3||!d[0].sha.equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))throw new AssertionError("digest");
@@ -20,6 +21,10 @@ final class StudyReportArchiveTest {
             Files.write(manifest.toPath(),new String(original,StandardCharsets.UTF_8).replace("contrasts.csv,","../contrasts.csv,").getBytes(StandardCharsets.UTF_8));reject(dir);
             Files.write(manifest.toPath(),original);if(!f.delete())throw new AssertionError("fixture");reject(dir);
             Files.write(f.toPath(),"abc".getBytes(StandardCharsets.UTF_8));StudyReportArchive.verify(dir);
+            File state=new File(dir,"study-state.txt");Files.write(state.toPath(),"tamper".getBytes(StandardCharsets.UTF_8));reject(dir);
+            Files.write(state.toPath(),"meta".getBytes(StandardCharsets.UTF_8));StudyReportArchive.verify(dir);
+            File receipt=StudyReportArchive.recordExport(dir,0,"EXPORT_READBACK_MATCH",d[0],d[0]);
+            if(!new String(Files.readAllBytes(receipt.toPath()),StandardCharsets.UTF_8).contains("readback_sha256="+d[0].sha))throw new AssertionError("receipt");
             boolean duplicate=false;try{StudyReportArchive.seal(dir);}catch(IOException e){duplicate=true;}if(!duplicate)throw new AssertionError("overwrite");
             System.out.println("STUDY_REPORT_ARCHIVE_HOST=PASS_SCOPED");
         }finally{File[] files=dir.listFiles();if(files!=null)for(File file:files)file.delete();dir.delete();}

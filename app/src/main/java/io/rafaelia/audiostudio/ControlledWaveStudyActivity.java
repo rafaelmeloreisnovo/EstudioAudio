@@ -320,18 +320,21 @@ public final class ControlledWaveStudyActivity extends Activity {
         if(res!=RESULT_OK||data==null||data.getData()==null||source==null||selectedFolder==null||selectedIndex<0||running||reportIo)return;
         final android.net.Uri destination=data.getData();reportBusy(true);status.setText("Verificando manifesto e bytes do relatório...");
         new Thread(()->{
-            String result;boolean written=false;
+            String result;boolean written=false;StudyReportArchive.Digest expected=null,actual=null;
             try{
-                StudyReportArchive.Digest expected=StudyReportArchive.verify(selectedFolder)[selectedIndex];
+                expected=StudyReportArchive.verify(selectedFolder)[selectedIndex];
                 try(java.io.InputStream in=new java.io.FileInputStream(source);java.io.OutputStream out=getContentResolver().openOutputStream(destination,"wt")){
                     if(out==null)throw new IOException("export destination");
                     if(!expected.same(StudyReportArchive.digest(in,out)))throw new IOException("source changed");
                 }
                 written=true;
                 try(java.io.InputStream in=getContentResolver().openInputStream(destination)){
-                    result=expected.same(StudyReportArchive.digest(in,null))?"EXPORT_READBACK_MATCH · SHA-256 "+expected.sha:"EXPORT_READBACK_MISMATCH";
+                    actual=StudyReportArchive.digest(in,null);
+                    result=expected.same(actual)?"EXPORT_READBACK_MATCH":"EXPORT_READBACK_MISMATCH";
                 }
-            }catch(IOException|RuntimeException e){result=(written?"EXPORT_READBACK_UNVERIFIED":"EXPORT_FAILED_OR_PARTIAL")+" · "+e.getClass().getSimpleName();}
+            }catch(IOException|RuntimeException e){result=written?"EXPORT_READBACK_UNVERIFIED":"EXPORT_FAILED_OR_PARTIAL";}
+            try{StudyReportArchive.recordExport(selectedFolder,selectedIndex,result,expected,actual);result+=" · recibo local conferido";}
+            catch(IOException|RuntimeException e){result+=" · EXPORT_RECEIPT_UNVERIFIED";}
             final String message=result;
             handler.post(()->{if(!isDestroyed()){reportBusy(false);status.setText(message);}});
         },"rafaelia-study-export").start();

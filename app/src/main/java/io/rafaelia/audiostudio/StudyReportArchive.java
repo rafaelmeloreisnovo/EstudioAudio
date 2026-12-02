@@ -13,6 +13,7 @@ final class StudyReportArchive {
         "residual.csv","recovery-contrasts.csv","recovery-repeatability.csv","temporal-coverage.csv"};
     static final String[] LABELS={"Contrastes por tomada","Repetibilidade entre blocos","Defasagens observacionais",
         "Recuperação pós-estímulo","Resíduos entre tomadas","Recuperação vs controles","Repetibilidade da recuperação","Cobertura dos sensores"};
+    static final String[] PROVENANCE={"plan.txt","study-state.txt","phase-ledger.csv","invalid-context.txt"};
     static final long MAX_BYTES=8L*1024*1024;
     private static final String HEADER="schema=rafaelia.study-report-manifest/v1;claim_allowed=false";
     static final class Digest {
@@ -41,9 +42,10 @@ final class StudyReportArchive {
         File f=child(folder,name);if(!f.isFile()||f.length()<=0||f.length()>MAX_BYTES)throw new IOException("report missing or size");
         try(InputStream in=new FileInputStream(f)){Digest d=digest(in,null);if(d.bytes!=f.length())throw new IOException("report size changed");return d;}
     }
+    private static String[] entries(){String[] names=Arrays.copyOf(REPORTS,REPORTS.length+PROVENANCE.length);System.arraycopy(PROVENANCE,0,names,REPORTS.length,PROVENANCE.length);return names;}
     static void seal(File folder)throws IOException{
         StringBuilder b=new StringBuilder(HEADER).append('\n');long total=0;
-        for(String name:REPORTS){Digest d=digestFile(folder,name);total+=d.bytes;if(total>MAX_BYTES)throw new IOException("bundle size limit");b.append(name).append(',').append(d.bytes).append(',').append(d.sha).append('\n');}
+        for(String name:entries()){Digest d=digestFile(folder,name);total+=d.bytes;if(total>MAX_BYTES)throw new IOException("bundle size limit");b.append(name).append(',').append(d.bytes).append(',').append(d.sha).append('\n');}
         File manifest=child(folder,MANIFEST);
         if(!manifest.createNewFile())throw new IOException("manifest already exists");
         try(FileOutputStream out=new FileOutputStream(manifest)){out.write(b.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
@@ -51,19 +53,33 @@ final class StudyReportArchive {
     }
     static Digest[] verify(File folder)throws IOException{
         File manifest=child(folder,MANIFEST);if(!manifest.isFile()||manifest.length()>4096||manifest.length()==0)throw new IOException("manifest absent or invalid");
-        Digest[] result=new Digest[REPORTS.length];long total=0;
+        String[] names=entries();Digest[] result=new Digest[REPORTS.length];long total=0;
         try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(manifest),StandardCharsets.UTF_8))){
             if(!HEADER.equals(in.readLine()))throw new IOException("manifest schema");
-            for(int i=0;i<REPORTS.length;i++){
+            for(int i=0;i<names.length;i++){
                 String line=in.readLine();if(line==null)throw new IOException("manifest incomplete");
                 String[] f=line.split(",",-1);
-                if(f.length!=3||!REPORTS[i].equals(f[0])||!f[1].matches("[1-9][0-9]{0,7}")||!f[2].matches("[0-9a-f]{64}"))throw new IOException("manifest row");
+                if(f.length!=3||!names[i].equals(f[0])||!f[1].matches("[1-9][0-9]{0,7}")||!f[2].matches("[0-9a-f]{64}"))throw new IOException("manifest row");
                 long bytes=Long.parseLong(f[1]);total+=bytes;if(total>MAX_BYTES)throw new IOException("bundle size limit");
-                result[i]=new Digest(bytes,f[2]);
-                if(!result[i].same(digestFile(folder,REPORTS[i])))throw new IOException("report bytes mismatch "+REPORTS[i]);
+                Digest expected=new Digest(bytes,f[2]);
+                if(!expected.same(digestFile(folder,names[i])))throw new IOException("report bytes mismatch "+names[i]);
+                if(i<result.length)result[i]=expected;
             }
             if(in.readLine()!=null)throw new IOException("manifest extra rows");
         }return result;
+    }
+    /** New private receipt per export; never store the external URI. */
+    static File recordExport(File folder,int index,String state,Digest expected,Digest actual)throws IOException{
+        if(index<0||index>=REPORTS.length||!state.matches("[A-Z_]+"))throw new IOException("export receipt fields");
+        File target=File.createTempFile("export-receipt-", ".txt",folder);
+        String text="schema=rafaelia.study-export/v1\nlocal_epoch_ms="+System.currentTimeMillis()+"\nreport="+REPORTS[index]+
+            "\nstate="+state+"\nexpected_bytes="+(expected==null?"TOKEN_VAZIO":Long.toString(expected.bytes))+
+            "\nexpected_sha256="+(expected==null?"TOKEN_VAZIO":expected.sha)+"\nreadback_bytes="+(actual==null?"TOKEN_VAZIO":Long.toString(actual.bytes))+
+            "\nreadback_sha256="+(actual==null?"TOKEN_VAZIO":actual.sha)+"\nclaim_allowed=false\n";
+        byte[] bytes=text.getBytes(StandardCharsets.UTF_8);
+        try(FileOutputStream out=new FileOutputStream(target)){out.write(bytes);out.getFD().sync();}
+        if(!Arrays.equals(bytes,Files.readAllBytes(target.toPath())))throw new IOException("receipt readback mismatch");
+        return target;
     }
     static File[] recent(File root){
         File[] all=root.listFiles(f->f.isDirectory()&&f.getName().startsWith("controlled-wave-")&&new File(f,MANIFEST).isFile());
