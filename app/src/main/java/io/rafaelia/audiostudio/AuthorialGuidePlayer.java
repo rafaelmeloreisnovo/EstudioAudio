@@ -17,7 +17,7 @@ final class AuthorialGuidePlayer {
     boolean isPlaying() { return playing; }
 
     synchronized boolean play(String text) {
-        return playInternal(text, false);
+        return playInternal(text, true);
     }
 
     synchronized boolean playRobotic(String text) {
@@ -60,9 +60,7 @@ final class AuthorialGuidePlayer {
                     .setTransferMode(AudioTrack.MODE_STREAM).build();
             if (local.getState() != AudioTrack.STATE_INITIALIZED) return;
             int[] state = new int[robotic ? 9 : 6];
-            // Snapshot at playback start: a shared WAV cannot change audio mid-stream.
-            int[] timbre = TimbreProfileStore.snapshot();
-            int[] toneState = new int[1];
+            // Acoustic analysis is isolated from synthetic playback. No reference voice profile.
             short[] block = new short[1024];
             local.play();
             while (!stopRequested) {
@@ -70,9 +68,6 @@ final class AuthorialGuidePlayer {
                         ? NativeDsp.nativeRobotPtbrRender(text, state, block)
                         : NativeDsp.nativePtbrRender(text, state, block);
                 if (n <= 0) break;
-                if (timbre != null &&
-                        NativeDsp.nativeTimbreApply(block, n, timbre[0], toneState) != 1)
-                    return;
                 int offset = 0;
                 while (offset < n && !stopRequested) {
                     int w = local.write(block, offset, n - offset, AudioTrack.WRITE_BLOCKING);
