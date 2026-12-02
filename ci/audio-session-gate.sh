@@ -67,3 +67,19 @@ javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyReportA
 java -cp "$tmp" io.rafaelia.audiostudio.StudyReportArchiveTest
 grep -Fq 'StudyReportArchive.seal(folder)' "$dir/ControlledWaveStudyActivity.java" || fail 'STUDY_MANIFEST_NOT_WIRED'
 grep -Fq 'EXPORT_READBACK_MATCH' "$dir/ControlledWaveStudyActivity.java" || fail 'STUDY_EXPORT_NOT_VERIFIED'
+
+# Inclusive foreground and explicit action contract (source wiring, not device accessibility certification).
+grep -Fq 'Parar e guardar original privado' "$main" || fail 'PRIVATE_STOP_MISSING'
+grep -Fq 'if(recorder!=null)closeCapture(false);' "$main" || fail 'FOREGROUND_PRIVATE_STOP_MISSING'
+grep -Fq 'if(!foreground||generation!=countdownGeneration)return;' "$main" || fail 'COUNTDOWN_LIFECYCLE_MISSING'
+if grep -Fq 'voiceBodyToggle.performClick()' "$main"; then fail 'IMPLICIT_SENSOR_ACTIVATION'; fi
+grep -Fq 'confirmExternalShare(' "$main" || fail 'SHARE_CONFIRMATION_MISSING'
+grep -Fq 'checkCancelled(cancelled);' "$dir/RelativeCalibrationEngine.java" || fail 'CAL_CANCEL_MISSING'
+grep -Fq 'setMinimumHeight(dp(48))' "$main" || fail 'ACCESSIBLE_NATIVE_TOUCH_TARGET_MISSING'
+echo 'INCLUSIVE_STUDIO_SOURCE_CONTRACT=PASS_SCOPED'
+
+grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(this)' "$main" || fail 'ACOUSTIC_OUTPUT_INVENTORY_GUARD_MISSING'
+grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(this)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVELAB_OUTPUT_INVENTORY_GUARD_MISSING'
+grep -Fq 'LiveWaveEvidence.verifyFiles(raw,receipt);runOnUiThread' "$main" || fail 'SAVED_PRIVATE_MASTER_NOT_VERIFIED'
+
+grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(ControlledWaveStudyActivity.this)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVELAB_TICK_CONTEXT_MISSING'

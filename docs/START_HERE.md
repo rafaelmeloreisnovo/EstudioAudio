@@ -1,5 +1,9 @@
 # START HERE — EstudioAudio
 
+## Entrada atual — 2026-12-02
+
+[Estado reconciliado V4 e sucessor de design inclusivo](receipts/INCLUSIVE_STUDIO_20261202.md). Baseline comprovada: PR #91 mesclada, main `f077ddaeba1c70fa78cd4bb24e428cd264937bc3`, CI 46851040792, APK d6606c0dd8d22c6102382991717bb92edaef81411f4a6c8eef6d319c4bca9117. Novo design é candidato até CI exata; validação física e acessibilidade assistiva continuam NOT_RUN. Os registros históricos abaixo não são o estado atual.
+
 > **2026-10-23 — Lab A/B industrial (SOURCE DRAFT, NO PROMOTION):** [Painel orquestrado sweep → microfone → 16 janelas → observador JNI/C → CFR + SHA](atlas/ESTUDIOAUDIO_20261023_AB_LOOPBACK_INDUSTRIAL_GATE_V1.md). Referencia: main@3b6b495c.../PR#64 MERGED; provider P0 e independent physical replay pendentes. Nao confundir janela temporal com FFT/SPL absoluto.
 
 > **2026-10-23 — PR #64, reconstrução freestanding + orçamento do binário:** [Contrato e matriz de evidência para integração sem regressão](atlas/ESTUDIOAUDIO_20261023_COMPACT_BINARY_MERGE_RECONCILIATION_V1.md). Full CI constrói APK e registra bytes e SHA; quick CI não é APK. Historical physical APK execution = USER_REPORTED; same-HEAD physical = EVIDENCE_MISSING. Não renomear ABI/package apenas para padronizar marca.

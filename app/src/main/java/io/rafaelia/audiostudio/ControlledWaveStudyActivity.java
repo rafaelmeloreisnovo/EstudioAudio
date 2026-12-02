@@ -76,7 +76,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);int pad=(int)(12*getResources().getDisplayMetrics().density);
         box.setPadding(pad,pad,pad,pad);scroll.addView(box);setContentView(scroll);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        label(box,"WaveLab Ω · Experimento controlado",20);
+        TextView heading=label(box,"WaveLab Ω · Experimento controlado",22);heading.setAccessibilityHeading(true);
         label(box,"Dois blocos aleatorizados: ambiente sem reprodução, reprodução silenciosa (sham), 250, 1000 e 4000 Hz. Pré / durante / pós: 4 s cada. Volume baixo; retire fones, não aproxime o aparelho do ouvido. Interrompa se desconfortável. Sem SPL calibrado.",14);
         preset=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
             new String[]{"Áudio + sensores + energia (padrão)","Áudio + sensores + energia + rádio/GNSS passivos"});
@@ -90,7 +90,7 @@ public final class ControlledWaveStudyActivity extends Activity {
             if(accepted&&temporal!=null&&temporalUnits.containsKey(id))temporal.observe(id+"@sector"+sector,temporalUnits.get(id),phase,source-phaseStart,value);
         });
         start=button(box,"Iniciar estudo · 10 tomadas");
-        start.setOnClickListener(v->requestStart());
+        start.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Iniciar estudo com microfone e som?").setMessage("Serão 10 tomadas com sons de teste e controles silenciosos. Use volume baixo, sem fones, longe do ouvido. Menores devem ter supervisão de responsável. O original fica privado. Você pode interromper a qualquer momento.").setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,k)->requestStart()).show());
         stop=button(box,"Interromper e preservar");stop.setEnabled(false);stop.setOnClickListener(v->finishStudy("USER_STOP"));
         export=button(box,"Exportar relatório comparativo");export.setEnabled(false);
         export.setOnClickListener(v->{if(report!=null&&!running&&!reportIo)chooseReport(folder);});
@@ -123,7 +123,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         reportIo=busy;start.setEnabled(!busy&&!running);history.setEnabled(!busy&&!running);export.setEnabled(!busy&&!running&&report!=null);
     }
     private TextView label(LinearLayout box,String value,int size){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);box.addView(v);return v;}
-    private Button button(LinearLayout box,String text){Button b=new Button(this);b.setText(text);box.addView(b);return b;}
+    private Button button(LinearLayout box,String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(16f);b.setMinHeight((int)(48*getResources().getDisplayMetrics().density+.5f));box.addView(b);return b;}
     private boolean has(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
     private void requestStart(){
         if(running||reportIo)return;
@@ -138,7 +138,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int req,String[] p,int[] g){
         super.onRequestPermissionsResult(req,p,g);
-        if(req==PERMISSIONS){if(has(Manifest.permission.RECORD_AUDIO))begin();else status.setText("Microfone não autorizado. Nenhuma coleta iniciada.");}
+        if(req==PERMISSIONS){if(has(Manifest.permission.RECORD_AUDIO))status.setText("Permissões conferidas. Toque novamente Iniciar estudo para começar.");else status.setText("Microfone não autorizado. Nenhuma coleta iniciada.");}
     }
     private void save(String name,String value)throws IOException{
         File file=new File(folder,name);if(!file.createNewFile())throw new IOException("file exists "+name);
@@ -146,6 +146,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     }
     private void begin(){
         if(running||reportIo||!has(Manifest.permission.RECORD_AUDIO)){status.setText("Microfone não autorizado.");return;}
+        if(!StudioHearingGuard.speakerOnlyCandidate(this)){status.setText("Teste bloqueado: desconecte fones e saídas externas.");return;}
         try{
             folder=null;report=null;invalidContext.clear();temporalUnits.clear();priorRecovery=null;priorEnd=-1;priorComparable=false;
             lagLedger.setLength(0);recoveryLedger.setLength(0);residualLedger.setLength(0);temporalCoverage.setLength(0);recoveryEffects.clear();
@@ -183,6 +184,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private final Runnable tick=new Runnable(){@Override public void run(){
         if(!running)return;
         try{
+            if(!StudioHearingGuard.speakerOnlyCandidate(ControlledWaveStudyActivity.this)){finishStudy("OUTPUT_ROUTE_SAFETY_STOP");return;}
             long now=SystemClock.elapsedRealtimeNanos();
             if(now>=deadline){
                 closePhase(now);

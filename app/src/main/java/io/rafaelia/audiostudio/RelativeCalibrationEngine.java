@@ -152,6 +152,10 @@ final class RelativeCalibrationEngine {
 
     static Result run(Context context, File cfrTarget,
                       StageListener observer) throws Exception {
+        return run(context,cfrTarget,observer,()->false);
+    }
+    static Result run(Context context,File cfrTarget,StageListener observer,java.util.function.BooleanSupplier cancelled)throws Exception {
+        checkCancelled(cancelled);
         phase(observer, "01_REFERENCE · gerar sync + sweep C");
         int excitationFrames = SYNC_FRAMES + GUARD_FRAMES + SWEEP_FRAMES;
         int captureCapacity =
@@ -183,24 +187,29 @@ final class RelativeCalibrationEngine {
         for (int i = 0; i < SWEEP_FRAMES; ++i) excitation[cursor++] = sweep[i];
 
         phase(observer, "02_PLATFORM · permissao; AudioRecord + AudioTrack");
+        checkCancelled(cancelled);
         InputHandle input = createInput();
-        AudioTrack output = createOutput();
+        AudioTrack output;
+        try{output=createOutput();}catch(Exception failure){input.record.release();throw failure;}
         int[] playbackError = new int[]{0};
         int captured = 0;
 
+        Thread playbackThread=null;
         try {
+            checkCancelled(cancelled);
             input.record.startRecording();
             if (input.record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IOException("AudioRecord did not enter RECORDSTATE_RECORDING");
             }
 
-            Thread playbackThread = new Thread(() -> {
+            playbackThread = new Thread(() -> {
                 try {
-                    output.play();
+                    checkCancelled(cancelled);
                     output.setVolume(0.25f);
-                    writeSilence(output, PRE_FRAMES);
-                    writeAll(output, excitation, excitation.length);
-                    writeSilence(output, POST_FRAMES);
+                    output.play();
+                    writeSilence(output, PRE_FRAMES,cancelled);
+                    writeAll(output, excitation, excitation.length,cancelled);
+                    writeSilence(output, POST_FRAMES,cancelled);
                 } catch (Throwable t) {
                     playbackError[0] = -1;
                 } finally {
@@ -215,6 +224,7 @@ final class RelativeCalibrationEngine {
 
             int idleReads = 0;
             while (captured < response.length) {
+                checkCancelled(cancelled);
                 int remaining = response.length - captured;
                 int request = remaining > 4096 ? 4096 : remaining;
                 int n = input.record.read(
@@ -232,6 +242,7 @@ final class RelativeCalibrationEngine {
                 }
             }
 
+            checkCancelled(cancelled);
             playbackThread.join(10000L);
             if (playbackThread.isAlive()) {
                 playbackThread.interrupt();
@@ -241,6 +252,11 @@ final class RelativeCalibrationEngine {
                 throw new IOException("AudioTrack playback failed");
             }
         } finally {
+            if(playbackThread!=null&&playbackThread.isAlive()){
+                try{output.pause();output.flush();}catch(RuntimeException ignored){}
+                playbackThread.interrupt();
+                try{playbackThread.join(1000L);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            }
             try {
                 input.record.stop();
             } catch (Throwable ignored) {
@@ -249,6 +265,7 @@ final class RelativeCalibrationEngine {
             output.release();
         }
 
+        checkCancelled(cancelled);
         phase(observer, "03_ALIGN · correlacao nativa; captura encerrada");
         long[] transfer = new long[5];
         int searchMax = PRE_FRAMES + MAX_LAG;
@@ -314,6 +331,7 @@ final class RelativeCalibrationEngine {
             throw new IOException("PCM quality observer rejected capture bounds");
         }
 
+        checkCancelled(cancelled);
         phase(observer, "06_CFR · preservar referencia, captura e 16 faixas");
         CalibrationContainerWriter.writeRelativeCfr(
                 cfrTarget,
@@ -441,21 +459,25 @@ final class RelativeCalibrationEngine {
         return track;
     }
 
-    private static void writeSilence(AudioTrack track, int frames) throws IOException {
+    private static void checkCancelled(java.util.function.BooleanSupplier cancelled)throws IOException{
+        if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new IOException("calibration cancelled");
+    }
+    private static void writeSilence(AudioTrack track, int frames,java.util.function.BooleanSupplier cancelled) throws IOException {
         short[] zeros = new short[BLOCK];
         int remaining = frames;
         while (remaining > 0) {
             int batch = remaining > zeros.length ? zeros.length : remaining;
-            writeAll(track, zeros, batch);
+            writeAll(track, zeros, batch,cancelled);
             remaining -= batch;
         }
     }
 
     private static void writeAll(
-            AudioTrack track, short[] data, int count) throws IOException {
+            AudioTrack track, short[] data, int count,java.util.function.BooleanSupplier cancelled) throws IOException {
         int offset = 0;
         int idleWrites = 0;
         while (offset < count) {
+            checkCancelled(cancelled);
             int remaining = count - offset;
             int request = remaining > 4096 ? 4096 : remaining;
             int n = track.write(
