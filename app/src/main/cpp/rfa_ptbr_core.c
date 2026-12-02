@@ -151,7 +151,8 @@ rfa_u32 rfa_ptbr_render(rfa_ptbr_state *state, const rfa_u8 *utf8,
 
 /* Robotic style V2 is a separate, optional renderer:
  * - deterministic phrase punctuation pauses, at 16 kHz
- * - a gentle four-tap-style one-pole low pass, with explicit caller state
+ * - integer smoothing followed by fixed 1 kHz square-carrier ring modulation
+ *   indexed by remaining phone frames (block-size invariant; no added ABI state)
  * - no model, dictionary, libc, heap, syscalls, mutable globals or FP
  * Original PT-BR render remains bit-exact for A/B comparison. */
 void rfa_ptbr_robot_reset(rfa_ptbr_robot_state *state) {
@@ -201,7 +202,10 @@ rfa_u32 rfa_ptbr_robot_render(rfa_ptbr_robot_state *state,
   for (i=0U;i<n;++i) {
    rfa_i32 x=(rfa_i32)pcm[used+i];
    state->smooth=(state->smooth*3+x)/4;
-   pcm[used+i]=(rfa_i16)state->smooth;
+   /* 16 samples/period at 16 kHz. Carrier is fixed, not voice-derived.
+    * Bounded 3/4 gain; remaining phone frames preserve chunk equivalence. */
+   rfa_i32 metal=(state->smooth*3)/4;
+   pcm[used+i]=(rfa_i16)(((span-i)&8U)?-metal:metal);
   }
   used+=n;
   if (!state->voice.remaining && state->pending) {

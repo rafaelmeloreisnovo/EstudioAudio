@@ -17,14 +17,14 @@ final class AuthorialGuidePlayer {
     boolean isPlaying() { return playing; }
 
     synchronized boolean play(String text) {
-        return playInternal(text, false);
+        return playInternal(text);
     }
 
     synchronized boolean playRobotic(String text) {
-        return playInternal(text, true);
+        return playInternal(text);
     }
 
-    private synchronized boolean playInternal(String text, boolean robotic) {
+    private synchronized boolean playInternal(String text) {
         stop();
         if (worker != null && worker.isAlive()) return false;
         final byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
@@ -36,13 +36,13 @@ final class AuthorialGuidePlayer {
         }
         stopRequested = false;
         playing = true;
-        worker = new Thread(() -> renderToSpeaker(utf8, robotic),
+        worker = new Thread(() -> renderToSpeaker(utf8),
                 "rafaelia-authorial-guide");
         worker.start();
         return true;
     }
 
-    private void renderToSpeaker(byte[] text, boolean robotic) {
+    private void renderToSpeaker(byte[] text) {
         AudioTrack local = null;
         try {
             int min = AudioTrack.getMinBufferSize(
@@ -59,20 +59,13 @@ final class AuthorialGuidePlayer {
                     .setBufferSizeInBytes(Math.max(min, 4096))
                     .setTransferMode(AudioTrack.MODE_STREAM).build();
             if (local.getState() != AudioTrack.STATE_INITIALIZED) return;
-            int[] state = new int[robotic ? 9 : 6];
-            // Snapshot at playback start: a shared WAV cannot change audio mid-stream.
-            int[] timbre = TimbreProfileStore.snapshot();
-            int[] toneState = new int[1];
+            int[] state = new int[9];
+            // Acoustic analysis is isolated from synthetic playback. No reference voice profile.
             short[] block = new short[1024];
             local.play();
             while (!stopRequested) {
-                int n = robotic
-                        ? NativeDsp.nativeRobotPtbrRender(text, state, block)
-                        : NativeDsp.nativePtbrRender(text, state, block);
+                int n = NativeDsp.nativeRobotPtbrRender(text, state, block);
                 if (n <= 0) break;
-                if (timbre != null &&
-                        NativeDsp.nativeTimbreApply(block, n, timbre[0], toneState) != 1)
-                    return;
                 int offset = 0;
                 while (offset < n && !stopRequested) {
                     int w = local.write(block, offset, n - offset, AudioTrack.WRITE_BLOCKING);

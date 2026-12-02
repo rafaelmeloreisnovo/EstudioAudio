@@ -122,7 +122,7 @@ public final class TimbreLearningLabActivity extends Activity {
                 result = "PERFIL_EXPERIMENTAL_PRONTO · mixQ8=" + p[0] +
                         " meanAbs=" + p[1] + " zeroCrossK=" + p[2] +
                         " samples=" + p[4] +
-                        " · reproduzir voz-guia no EstudioAudio para comparação";
+                        " · descritores somente para estudo; não aplicados à voz-guia";
             } catch (Exception ignored) {
                 result = "ANALYSIS_REJECTED · WAV PCM16 mono (8–48 kHz) íntegro, "
                         + "não silencioso, máximo 2 MiB, URI autorizada";
