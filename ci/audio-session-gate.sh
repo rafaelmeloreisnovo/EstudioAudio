@@ -83,3 +83,12 @@ grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(this)' "$dir/ControlledWaveStu
 grep -Fq 'LiveWaveEvidence.verifyFiles(raw,receipt);runOnUiThread' "$main" || fail 'SAVED_PRIVATE_MASTER_NOT_VERIFIED'
 
 grep -Fq 'StudioHearingGuard.speakerOnlyCandidate(ControlledWaveStudyActivity.this)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVELAB_TICK_CONTEXT_MISSING'
+
+# Compact studio: source contract, not runtime accessibility certification.
+grep -Fq 'buildLiveStudio(box);' "$main" || fail 'COMPACT_SPECTRUM_MISSING'
+grep -Fq 'showSessionOptions()' "$main" || fail 'COMPACT_SESSION_OPTIONS_MISSING'
+grep -Fq 'if(liveOptions[1]){voiceBodyProbe=VoiceBodyMotionProbe.begin(this);' "$main" || fail 'MOTION_OPT_IN_NOT_WIRED'
+grep -Fq 'showCompactManual()' "$main" || fail 'IN_APP_MANUAL_MISSING'
+if grep -Fq 'TimbreProfileStore.snapshot()' "$dir/AuthorialGuidePlayer.java"; then fail 'REFERENCE_PROFILE_REACHES_SYNTHESIS'; fi
+if grep -Fq 'return playInternal(text, false);' "$dir/AuthorialGuidePlayer.java"; then fail 'NON_ROBOTIC_GUIDE_ENTRY'; fi
+echo 'COMPACT_STUDIO_SOURCE_CONTRACT=PASS_SCOPED'
