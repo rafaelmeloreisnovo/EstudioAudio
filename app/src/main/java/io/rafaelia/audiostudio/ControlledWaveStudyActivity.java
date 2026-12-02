@@ -57,7 +57,7 @@ public final class ControlledWaveStudyActivity extends Activity {
     private File folder,raw,report,exportSource;
     private TextView status,results;
     private WaveLabPlotView plot;
-    private int studyPreset;
+    private final boolean[] studySelection={true,true,false}; // sensors, power, passive radios/GNSS
     private Button studyConfigure;
     private Button start,stop,export,history;
     private boolean reportIo;
@@ -81,10 +81,16 @@ public final class ControlledWaveStudyActivity extends Activity {
         TextView safety=label(box,"Dois blocos aleatorizados: ambiente sem reprodução, reprodução silenciosa (sham), 250, 1000 e 4000 Hz. Pré / durante / pós: 4 s cada. Volume baixo; retire fones, não aproxime o aparelho do ouvido. Interrompa se desconfortável. Sem SPL calibrado.",14);
         plot=new WaveLabPlotView(this);plot.setSpectralOnly();box.addView(plot,new LinearLayout.LayoutParams(-1,pad*17));
         studyConfigure=button(box,"Configurar estudo");
-        studyConfigure.setOnClickListener(v->{if(!running&&!reportIo)new android.app.AlertDialog.Builder(this)
-            .setTitle("Instrumentação").setSingleChoiceItems(new String[]{"Áudio + sensores + energia","Incluir rádio/GNSS passivos"},studyPreset,
-            (dialog,which)->{studyPreset=which;studyConfigure.setText(which==0?"Configurar estudo · padrão":"Configurar estudo · rádio/GNSS");dialog.dismiss();})
-            .setNegativeButton("Cancelar",null).show();});
+        studyConfigure.setOnClickListener(v->{
+            if(running||reportIo)return;
+            final boolean[] chosen=studySelection.clone();
+            new android.app.AlertDialog.Builder(this).setTitle("O que cruzar com o áudio?")
+                .setMultiChoiceItems(new String[]{"Sensores disponíveis","Energia e temperatura do aparelho","Rádio/GNSS passivos (opcional)"},chosen,
+                    (dialog,which,checked)->chosen[which]=checked)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(dialog,which)->{
+                    System.arraycopy(chosen,0,studySelection,0,chosen.length);
+                }).show();
+        });
         safety.setVisibility(android.view.View.GONE);
         Button help=button(box,"Manual do estudo");help.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Protocolo e segurança").setMessage(safety.getText()).setPositiveButton("Fechar",null).show());
         collector=new InstrumentSurveyCollector(this,(id,epoch,elapsed,source,value,accuracy,sector,stateCode)->{
@@ -138,7 +144,7 @@ public final class ControlledWaveStudyActivity extends Activity {
         if(running||reportIo)return;
         List<String> permissions=new ArrayList<>();
         if(!has(Manifest.permission.RECORD_AUDIO))permissions.add(Manifest.permission.RECORD_AUDIO);
-        if(studyPreset==1&&!radioPermissionAsked){
+        if(studySelection[2]&&!radioPermissionAsked){
             radioPermissionAsked=true;
             if(!has(Manifest.permission.ACCESS_FINE_LOCATION)){permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);}
             if(Build.VERSION.SDK_INT>=31&&!has(Manifest.permission.BLUETOOTH_CONNECT))permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
@@ -162,12 +168,14 @@ public final class ControlledWaveStudyActivity extends Activity {
             folder=Files.createTempDirectory(getFilesDir().toPath(),"controlled-wave-").toFile();
             effects.clear();selection.clear();trialLedger.setLength(0);trialLedger.append("trial,block,group,phase,start_ns,planned_end_ns,observed_close_ns,pcm_samples,state\n");
             completed=0;index=0;report=null;export.setEnabled(false);
-            boolean radios=studyPreset==1;
+            boolean radios=studySelection[2];
             for(InstrumentSurveyModel.Item item:collector.inventory()){
                 String k=item.id;
-                if(StudyTemporal.eligible(k,item.unit))temporalUnits.put(k,item.unit);
-                if(k.startsWith("sensor.")||k.startsWith("power.")||k.startsWith("capability.")||
-                    (radios&&(k.equals("wifi.rssi")||k.equals("wifi.frequency")||k.equals("wifi.count")||k.equals("cell.dbm")||k.equals("bluetooth.enabled")||k.startsWith("gnss."))))selection.add(k);
+                if((studySelection[0]&&k.startsWith("sensor."))||
+                    (studySelection[1]&&k.startsWith("power."))||k.startsWith("capability.")||
+                    (radios&&(k.equals("wifi.rssi")||k.equals("wifi.frequency")||k.equals("wifi.count")||k.equals("cell.dbm")||k.equals("bluetooth.enabled")||k.startsWith("gnss.")))){
+                    selection.add(k);if(StudyTemporal.eligible(k,item.unit))temporalUnits.put(k,item.unit);
+                }
             }
             seed=SystemClock.elapsedRealtimeNanos();plan=ControlledWaveStudy.plan(seed);
             StringBuilder p=new StringBuilder("schema=controlled-wave/v3\nsource="+BuildConfig.SOURCE_SHA+"\nseed="+seed+"\nphase_ms=4000\nreplay=ALL_FULL_WINDOWS_GUARD_150MS_MIN_32\ntemporal=250MS_COMMON_SUPPORT_LAG_500MS_OBSERVATION_ONLY\npeak_pcm=512\nmodel="+Build.MODEL+"\nradio="+radios+"\nselection="+selection+"\n");
