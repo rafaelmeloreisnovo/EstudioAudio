@@ -40,6 +40,7 @@ final class StudyAudioReplay {
     }
     static final class Result {
         final Phase[] phases={new Phase(),new Phase(),new Phase()};
+        final StudyTemporal.Series temporalAudio=new StudyTemporal.Series("FS");
         int excluded,all;
         boolean routeStable=true;
         String route;
@@ -101,7 +102,7 @@ final class StudyAudioReplay {
                 for(int k=0;k<bands.length;k++){bands[k]=WaveLabCore.relativeDbfs(pcm,W,WaveLabCore.BANDS_HZ[k]);match(f[6+k],bands[k]);}
                 int selected=-1;
                 for(int i=0;i<3;i++)if(ns>=begin[i]+GUARD_NS&&ns<end[i]-GUARD_NS){selected=i;break;}
-                if(selected<0)out.excluded++;else out.phases[selected].add(stop,p,r,rails,bands);
+                if(selected<0)out.excluded++;else {out.phases[selected].add(stop,p,r,rails,bands);out.temporalAudio.add(selected,ns-begin[selected],r);}
             }
             if(!terminal||out.all!=raw.length()/(2L*W))throw new IOException("missing or extra windows");
         }catch(NumberFormatException ex){throw new IOException("non-numeric receipt",ex);}

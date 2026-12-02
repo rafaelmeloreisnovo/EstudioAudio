@@ -55,6 +55,9 @@ grep -Fq 'new AudioRecorderEngine(this,raw)' "$dir/ControlledWaveStudyActivity.j
 grep -Fq 'if(running)finishStudy("FOREGROUND_LEFT")' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_BACKGROUND_CAPTURE'
 
 # Closed-study replay of every PCM window, tampering, missing rows, empty phases and independent-block contrasts.
-javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyAudioReplay.java" ci/StudyAudioReplayTest.java
+javac -encoding UTF-8 -Xlint:all -Werror -cp "$tmp" -d "$tmp" "$dir/StudyTemporal.java" "$dir/StudyAudioReplay.java" ci/StudyAudioReplayTest.java ci/StudyTemporalTest.java
 java -cp "$tmp" io.rafaelia.audiostudio.StudyAudioReplayTest
 grep -Fq 'StudyAudioReplay.read(trialRaw,receipt,starts,ends)' "$dir/ControlledWaveStudyActivity.java" || fail 'WAVE_STUDY_REPLAY_NOT_WIRED'
+
+java -cp "$tmp" io.rafaelia.audiostudio.StudyTemporalTest
+grep -Fq 'phaseModel.observeForStudy' "$dir/ControlledWaveStudyActivity.java" || fail 'TEMPORAL_ACCEPTANCE_NOT_SHARED'
