@@ -29,7 +29,7 @@ O painel exibe a banda de maior amplitude entre seis bandas Goertzel, RMS e pico
 
 ## Estudo científico
 
-WaveLab controlado: dez tomadas, dois blocos, silêncio, sham, 250/1000/4000 Hz; pré/durante/pós, PCM e sensores; rádio/GNSS passivos opcionais. Histórico até 20 estudos e oito CSV com manifesto. Defasagem observacional não é sincronização física; associação não prova causalidade. Dados ausentes permanecem TOKEN_VAZIO. CAL mede referência/resposta relativa CFR, não SPL absoluto. A sobreposição de movimento ao vivo é visual, não um novo relatório conjunto persistido.
+WaveLab controlado: dez tomadas, dois blocos, silêncio, sham, 250/1000/4000 Hz; pré/durante/pós, PCM e sensores; sensores, energia/temperatura e rádio/GNSS passivos selecionáveis em Configurar estudo. Histórico até 20 estudos e oito CSV com manifesto. Defasagem observacional não é sincronização física; associação não prova causalidade. Dados ausentes permanecem TOKEN_VAZIO. CAL mede referência/resposta relativa CFR, não SPL absoluto. A sobreposição de movimento ao vivo é visual, não um novo relatório conjunto persistido.
 
 ## Segurança
 
