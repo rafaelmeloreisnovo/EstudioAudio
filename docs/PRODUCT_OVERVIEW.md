@@ -1,26 +1,13 @@
-# Rafaelia Audio Studio — Product Overview
+# EstudioAudio — visão do produto
 
-## Purpose
+**Grave, ouça e investigue sons no seu Android.** Para aprender, criar e pesquisar, com caminhos explícitos e recursos técnicos sob demanda. A interface oferece ações de gravação, parada privada, tratamento, reprodução, WaveLab, instrumentos e exportação.
 
-A mobile audio workstation combining recording, narration, DSP, measurement, reproducible evidence and research-oriented signal representations.
+## Capacidades
+- PCM original preservado; narração, processamento e masterização; núcleo C fixo e freestanding na fronteira pré-link, com Android/JNI no aplicativo.
+- WaveLab ao vivo e estudo controlado: controles silêncio/sham, três frequências, pré/durante/pós, contrastes e repetibilidade descritiva.
+- Sensores conforme disponibilidade; rádio passivo opcional, sem controle RF.
+- ZRF/CFR, evidência ZIPRAF, oito relatórios CSV e histórico com manifesto de integridade V4.
+- Design inclusivo candidato: ações nativas, texto legível, confirmação explícita de microfone/teste/compartilhamento, orientação para menores e audição.
 
-## Main workspaces
-
-`REC | EDIT | CAL | SPEC | ROOM | VOICE | MASTER | EXPORT`
-
-## Differentiators
-
-- raw audio preservation before DSP;
-- fixed-point freestanding C cores;
-- ARMv7 and AArch64 zero-undefined gates;
-- ZRF session and CFR calibration containers;
-- relative speaker-room-microphone capture;
-- evidence bundle generated on the installed phone;
-- μ∆ accelerometer observation for vibration/motion context;
-- fail-closed claim states instead of invented calibration data.
-
-## Boundaries
-
-Android APIs remain necessary for screen, microphone, speaker, storage, codecs and sensors.
-Absolute SPL is unavailable until a physical acoustic reference is supplied.
-Sensor vibration is an observation layer, not automatic fault diagnosis.
+## Limites
+Não é equipamento médico, medidor SPL calibrado, diagnóstico de hardware ou produto certificado para crianças. Não verifica idade, não substitui supervisão adulta. Acessibilidade assistiva, calibração e execução no telefone exigem teste. A compilação não comprova comportamento físico. Nenhuma alegação de qualidade superior, conformidade normativa ou certificação sem recibo correspondente. [Estado e fontes](receipts/INCLUSIVE_STUDIO_20261202.md).

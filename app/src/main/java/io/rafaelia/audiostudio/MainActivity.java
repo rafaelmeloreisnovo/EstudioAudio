@@ -95,6 +95,10 @@ public final class MainActivity extends Activity {
     private Uri lastEvidenceUri;
 
     private boolean pendingNarration;
+    private boolean foreground;
+    private int countdownGeneration;
+    private volatile boolean calibrationCancelled;
+    private TextView simpleState;
     private boolean pendingCalibration;
     private volatile boolean calibrationRunning;
     private volatile boolean evidenceRunning;
@@ -157,9 +161,7 @@ public final class MainActivity extends Activity {
         setContentView(buildUi());
         restoreLiveSession();
 
-        if (StudioWizard.shouldShow(this)) {
-            ui.postDelayed(() -> StudioWizard.show(this, this::refreshReadyState), 250);
-        }
+        // First launch is usable immediately; setup is explicitly opened from tools.
     }
 
     private View buildUi() {
@@ -168,10 +170,26 @@ public final class MainActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(8);
+        int pad = dp(12);
         box.setPadding(pad, pad, pad, dp(16));
         box.setBackgroundColor(Color.rgb(10, 13, 17));
 
+        TextView title = new TextView(this);
+        title.setText("EstudioAudio");title.setTextSize(26f);title.setTextColor(Color.rgb(235,241,245));
+        title.setAccessibilityHeading(true);box.addView(title);
+        TextView intro = new TextView(this);
+        intro.setText("Grave, ouça e estude sons. Você escolhe quando captar, reproduzir ou exportar.");
+        intro.setTextSize(16f);intro.setTextColor(Color.rgb(222,229,234));box.addView(intro);
+        simpleState=new TextView(this);simpleState.setTextSize(16f);simpleState.setTextColor(Color.rgb(235,241,245));
+        simpleState.setText("Microfone inativo");simpleState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);box.addView(simpleState);
+        Button recordSimple=button("1 · Gravar áudio");recordSimple.setOnClickListener(v->{guide.stop();ensurePermissionAndRecord(false);});box.addView(recordSimple);
+        Button stopSimple=button("2 · Parar e guardar original privado");stopSimple.setOnClickListener(v->stopPrivateCapture());box.addView(stopSimple);
+        Button masterSimple=button("Parar e criar áudio na biblioteca de mídia");masterSimple.setOnClickListener(v->stopAndMaster());box.addView(masterSimple);
+        Button listenSimple=button("Ouvir último áudio tratado");listenSimple.setOnClickListener(v->{guide.stop();playMaster();});box.addView(listenSimple);
+        Button stopSound=button("Parar som ou teste acústico");stopSound.setOnClickListener(v->stopSoundAndCountdown());box.addView(stopSound);
+        Button care=button("Privacidade, audição e uso acompanhado");care.setOnClickListener(v->new android.app.AlertDialog.Builder(this)
+            .setTitle("Uso seguro e consciente").setMessage("Peça autorização antes de gravar outras pessoas. Crianças devem usar com acompanhamento de responsável. Não grave nomes, conversas íntimas ou dados pessoais sem necessidade. O áudio original fica na área privada; criar áudio tratado salva na biblioteca de mídia. Compartilhar abre outro aplicativo. Use volume baixo, não use fones em testes acústicos e interrompa se sentir desconforto. Este aviso não verifica idade nem substitui supervisão.")
+            .setPositiveButton("Entendi",null).show());box.addView(care);
         // Optional, read-only product discovery; never interrupts an audio flight.
         Button discover = button("◈  EstudioAudio · Visão, recursos e links");
         discover.setContentDescription("Abrir telas de recursos, confiança e links do EstudioAudio");
@@ -185,10 +203,10 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(this, StudioDiscoverActivity.class));
         });
         box.addView(discover, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         status = new TextView(this);
-        status.setTextSize(11f);
+        status.setTextSize(14f);
         status.setTextColor(Color.rgb(188, 200, 209));
         status.setPadding(dp(6), dp(3), dp(6), dp(8));
         box.addView(status);
@@ -224,6 +242,10 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        Button technical=button("Painel técnico · mostrar");
+        box.addView(technical,box.indexOfChild(studioWorkspaceView));
+        studioWorkspaceView.setVisibility(View.GONE);
+        technical.setOnClickListener(v->togglePanel(studioWorkspaceView,technical,"Painel técnico · mostrar","Painel técnico · recolher"));
         buildLiveStudio(box);
         TextView profileLabel = sectionLabel("PERFIL DE PROCESSAMENTO · não é classificação de qualidade");
         box.addView(profileLabel);
@@ -235,13 +257,13 @@ public final class MainActivity extends Activity {
         profileSpinner.setAdapter(profiles);
         box.addView(profileSpinner);
 
-        LinearLayout utilityRow = row();
-        Button narrationToggle = button("Narration");
-        Button importAudio = button("Import audio");
-        Button moreToggle = button("More tools");
-        utilityRow.addView(narrationToggle, weight());
-        utilityRow.addView(importAudio, weight());
-        utilityRow.addView(moreToggle, weight());
+        LinearLayout utilityRow = verticalPanel();
+        Button narrationToggle = button("Narração e leitura guiada");
+        Button importAudio = button("Importar áudio e criar versão tratada");
+        Button moreToggle = button("Ferramentas avançadas e exportação");
+        utilityRow.addView(narrationToggle);
+        utilityRow.addView(importAudio);
+        utilityRow.addView(moreToggle);
         box.addView(utilityRow);
 
         LinearLayout narrationPanel = verticalPanel();
@@ -255,10 +277,10 @@ public final class MainActivity extends Activity {
         box.addView(advancedPanel);
 
         narrationToggle.setOnClickListener(v ->
-                togglePanel(narrationPanel, narrationToggle, "Narration", "Close narration"));
+                togglePanel(narrationPanel, narrationToggle, "Narração e leitura guiada", "Recolher narração"));
         importAudio.setOnClickListener(v -> pickAudio());
         moreToggle.setOnClickListener(v ->
-                togglePanel(advancedPanel, moreToggle, "More tools", "Close tools"));
+                togglePanel(advancedPanel, moreToggle, "Ferramentas avançadas e exportação", "Recolher ferramentas"));
 
         root.addView(box);
         refreshReadyState();
@@ -432,7 +454,7 @@ public final class MainActivity extends Activity {
                 voiceBodyToggle.setVisibility(pos==2?View.VISIBLE:View.GONE);
                 voiceBodyField.setVisibility(pos==2?View.VISIBLE:View.GONE);
                 if(pos!=2)stopVoiceBodyObservation();
-                else if(recorder!=null&&!voiceBodyActive)voiceBodyToggle.performClick();
+                // Selecting a visual layer alone never starts sensor observation.
             }
             @Override public void onNothingSelected(AdapterView<?> parent){}
         });
@@ -637,8 +659,9 @@ public final class MainActivity extends Activity {
     private TextView sectionLabel(String label) {
         TextView text = new TextView(this);
         text.setText(label);
-        text.setTextSize(9f);
-        text.setTextColor(Color.rgb(124, 145, 160));
+        text.setTextSize(14f);
+        text.setTextColor(Color.rgb(188, 200, 209));
+        text.setAccessibilityHeading(true);
         text.setPadding(dp(5), dp(10), dp(5), dp(4));
         return text;
     }
@@ -647,7 +670,10 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(11f);
+        button.setTextSize(16f);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setSingleLine(false);
         button.setTextColor(Color.rgb(235, 241, 245));
         button.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(35, 49, 60)));
         return button;
@@ -667,8 +693,7 @@ public final class MainActivity extends Activity {
     private void refreshReadyState() {
         if (status == null) return;
         status.setText(
-                "READY · source preserved · 48 kHz PCM16 · " +
-                "tap dashboard cards/graphs to inspect");
+                "Pronto. Escolha uma ação. Nenhuma gravação iniciada.");
         refreshSystemPanel();
     }
 
@@ -713,10 +738,9 @@ public final class MainActivity extends Activity {
     }
 
     private void pickAudio() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("audio/*");
-        startActivityForResult(intent, REQ_PICK);
+        new android.app.AlertDialog.Builder(this).setTitle("Importar e tratar áudio?").setMessage("O áudio selecionado será processado e uma versão tratada será salva na biblioteca de mídia. Escolha somente conteúdo autorizado.").setNegativeButton("Cancelar",null).setPositiveButton("Escolher áudio",(d,v)->{
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("audio/*");startActivityForResult(intent,REQ_PICK);
+        }).show();
     }
 
     private void generateEvidenceBundle() {
@@ -785,10 +809,17 @@ public final class MainActivity extends Activity {
         send.setType("application/zip");
         send.putExtra(Intent.EXTRA_STREAM, lastEvidenceUri);
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(send, "Share Rafaelia ZIPRAF"));
+        confirmExternalShare("Compartilhar pacote de evidências?", "Pode conter informações do aparelho e medições. Revise antes de enviar a outro aplicativo.",send);
     }
 
     private void ensurePermissionAndRecord(boolean narration) {
+        if(!foreground||recorder!=null||calibrationRunning||evidenceRunning||processingGate.busy())return;
+        new android.app.AlertDialog.Builder(this).setTitle("Iniciar gravação?")
+            .setMessage("O microfone será ativado. Grave outras pessoas somente com autorização. Para menores, use com um responsável. Parar guarda o original em área privada; criar versão tratada salva na biblioteca de mídia.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Gravar",(d,v)->requestRecordAfterConsent(narration)).show();
+    }
+    private void requestRecordAfterConsent(boolean narration) {
+        if(!foreground)return;
         pendingCalibration = false;
         pendingNarration = narration;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -806,6 +837,13 @@ public final class MainActivity extends Activity {
     }
 
     private void ensurePermissionAndCalibrate() {
+        if(!foreground||recorder!=null||calibrationRunning||evidenceRunning||processingGate.busy())return;
+        new android.app.AlertDialog.Builder(this).setTitle("Teste acústico com som e microfone")
+            .setMessage("O aparelho emitirá sons de teste. Retire fones, mantenha distância dos ouvidos, use volume baixo e supervisão adulta para menores. O nível físico não é calibrado. Você pode solicitar parada na tela inicial.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar teste",(d,v)->requestCalibrationAfterConsent()).show();
+    }
+    private void requestCalibrationAfterConsent(){
+        if(!foreground)return;
         pendingNarration = false;
         pendingCalibration = true;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -832,7 +870,9 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        calibrationCancelled=false;
         calibrationRunning = true;
+        simpleState.setText("Teste acústico ativo · Parar som solicita interrupção");
         playback.stop();
         status.setText("RELATIVE CAL · sync + sweep at conservative level…");
         if (comparisonPipelineBox != null) {
@@ -859,7 +899,8 @@ public final class MainActivity extends Activity {
                                             "\nFISICO=EXECUTING_LOCAL · ABS_SPL=PENDING_PHYSICAL_REFERENCE");
                                 }
                             });
-                        });
+                        }, () -> calibrationCancelled);
+                if(calibrationCancelled)throw new java.io.IOException("Teste interrompido");
                 lastCfr = result.cfrFile;
                 lastCalibrationResult = result;
 
@@ -905,10 +946,11 @@ public final class MainActivity extends Activity {
                     if (comparisonPipelineBox != null) comparisonPipelineBox.setText(
                             "PIPELINE=FAIL_CLOSED · " + e.getClass().getSimpleName() +
                             "\nREF/CAPTURE=NOT_PROMOTED · preserve prior CFR");
-                    status.setText("Relative calibration failed · " + e.getMessage());
+                    status.setText(calibrationCancelled?"Teste interrompido; resultado não promovido.":"Falha no teste acústico · " + e.getMessage());
                 });
             } finally {
                 calibrationRunning = false;
+                runOnUiThread(()->simpleState.setText("Microfone inativo"));
             }
         }, "rafaelia-relative-calibration").start();
     }
@@ -1091,16 +1133,20 @@ public final class MainActivity extends Activity {
         return new String(chars);
     }
 
-    private void countdown(int value) {
-        if (value <= 0) {
-            startRecording(true);
-            return;
-        }
-        status.setText("Narration starts in " + value + "…");
-        ui.postDelayed(() -> countdown(value - 1), 1000);
+    private void countdown(int value) { countdownStep(value,++countdownGeneration); }
+    private void countdownStep(int value,int generation) {
+        if(!foreground||generation!=countdownGeneration)return;
+        if(value<=0){startRecording(true);return;}
+        status.setText("Narração inicia em "+value+"…");
+        ui.postDelayed(()->countdownStep(value-1,generation),1000);
+    }
+    private void stopSoundAndCountdown(){
+        countdownGeneration++;calibrationCancelled=true;guide.stop();playback.stop();stopPrompter();
+        status.setText(calibrationRunning?"Interrupção solicitada; aguardando encerramento do teste.":"Som e contagem interrompidos.");
     }
 
     private void startRecording(boolean narration) {
+        if(!foreground)return;
         if (processingGate.busy() || calibrationRunning || evidenceRunning) {
             status.setText("REC_BLOCKED — mastering, calibration or proof is active");
             return;
@@ -1122,7 +1168,7 @@ public final class MainActivity extends Activity {
             recorder.start();
             liveWaveLab.clearSpectrum();liveMouth.update(0);
             inputRoute.setEnabled(false);outputRoute.setEnabled(false);
-            if(liveMode.getSelectedItemPosition()==2&&!voiceBodyActive)voiceBodyToggle.performClick();
+            simpleState.setText("Microfone ativo · toque Parar para encerrar");
 
             telemetryRunning = true;
             ui.removeCallbacks(telemetryTick);
@@ -1141,11 +1187,19 @@ public final class MainActivity extends Activity {
             recorder = null;
             inputRoute.setEnabled(true);outputRoute.setEnabled(true);
             telemetryRunning = false;
-            status.setText("Recording start failed · " + e.getMessage());
+            simpleState.setText("Microfone inativo");
+            status.setText("Não foi possível gravar · " + e.getMessage());
         }
     }
 
     private void stopAndMaster() {
+        if(recorder==null){status.setText("Nenhuma gravação ativa.");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Criar áudio tratado?")
+            .setMessage("Encerra a gravação e cria uma versão Ogg/Opus na biblioteca de mídia, acessível conforme as permissões do Android. O original permanece privado. Para apenas parar, use o botão de guardar original.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Parar e criar",(d,v)->closeCapture(true)).show();
+    }
+    private void stopPrivateCapture(){countdownGeneration++;closeCapture(false);}
+    private void closeCapture(boolean master) {
         if (recorder == null) {
             status.setText("No active recording.");
             return;
@@ -1166,6 +1220,7 @@ public final class MainActivity extends Activity {
         }
         String instrumentationState=recorder.instrumentationState();
         recorder = null;
+        simpleState.setText("Microfone inativo");
         inputRoute.setEnabled(true);outputRoute.setEnabled(true);
         if (!captureComplete) {
             status.setText("CAPTURE_INVALID — read/write failure or worker not drained. " +
@@ -1173,6 +1228,7 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        if(!master){status.setText("Gravação encerrada. Original preservado em área privada. "+instrumentationState);return;}
         status.setText(
                 "CAPTURE CLOSED · " + capture.source +
                 "\npeak=" + capture.peak +
@@ -1436,6 +1492,10 @@ public final class MainActivity extends Activity {
         }, "rafaelia-" + format.name().toLowerCase(Locale.US) + "-export").start();
     }
 
+    private void confirmExternalShare(String title,String message,Intent send){
+        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Escolher aplicativo",(d,v)->startActivity(Intent.createChooser(send,title))).show();
+    }
     private void shareLast() {
         if (lastOutput == null) {
             status.setText("No processed output is available to share yet.");
@@ -1446,7 +1506,7 @@ public final class MainActivity extends Activity {
         send.setType("audio/ogg");
         send.putExtra(Intent.EXTRA_STREAM, lastOutput);
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(send, "Share processed audio"));
+        confirmExternalShare("Compartilhar áudio tratado?", "Outro aplicativo poderá receber uma cópia. Revise vozes e dados pessoais antes de enviar.",send);
     }
 
     @Override
@@ -1483,14 +1543,8 @@ public final class MainActivity extends Activity {
         if (requestCode == REQ_AUDIO &&
                 grantResults.length > 0 &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            if (pendingCalibration) {
-                pendingCalibration = false;
-                runRelativeCalibration();
-            } else if (pendingNarration) {
-                countdown(3);
-            } else {
-                startRecording(false);
-            }
+            pendingCalibration=false;pendingNarration=false;
+            status.setText("Microfone autorizado. Escolha novamente Gravar ou Teste acústico para iniciar.");
         } else if (requestCode == REQ_AUDIO) {
             pendingCalibration = false;
             pendingNarration = false;
@@ -1510,8 +1564,12 @@ public final class MainActivity extends Activity {
         if (voiceBodyField != null) voiceBodyField.finish();
     }
 
+    @Override protected void onResume(){super.onResume();foreground=true;}
     @Override protected void onPause() {
+        foreground=false;countdownGeneration++;calibrationCancelled=true;
+        guide.stop();playback.stop();stopPrompter();
         stopVoiceBodyObservation(); // No sensor observation in background.
+        if(recorder!=null)closeCapture(false);
         super.onPause();
     }
 
