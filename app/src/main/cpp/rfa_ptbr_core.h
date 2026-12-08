@@ -29,7 +29,7 @@ rfa_u32 rfa_ptbr_render(rfa_ptbr_state *state, const rfa_u8 *utf8,
                         rfa_u32 bytes, rfa_i16 *pcm, rfa_u32 capacity);
 /* V2 robotic cadence: caller-owned state, 16-kHz mono, integer-only.
  * The existing rfa_ptbr_render() remains unchanged for A/B comparison.
- * Distinct punctuation silence + mild deterministic smoothing are NOT proof
+ * Distinct punctuation silence + integer smoothing and fixed 1 kHz carrier are NOT proof
  * of intelligible, accessible, natural, or speaker-specific TTS. */
 typedef struct {
  rfa_ptbr_state voice;

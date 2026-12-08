@@ -28,8 +28,9 @@ assert 'zip.add("audio' not in lab
 for source in (lab, zipper):
     assert not re.search(r'^\\s*import\\s+java\\.util\\.zip\\.', source, re.MULTILINE)
 assert not re.search(r'^\\s*import\\s+android\\.media\\.MediaRecorder\\s*;', lab, re.MULTILINE)
-assert 'NativeDsp.nativeTimbreApply' in player
-assert 'TimbreProfileStore.snapshot' in player
+assert 'NativeDsp.nativeTimbreApply' not in player
+assert 'TimbreProfileStore.snapshot' not in player
+assert 'TimbreProfileStore.snapshot' in lab
 assert 'static rfa_u64 rfa_timbre_div' in native
 for name in ('malloc(', 'free(', 'memcpy(', 'printf(', '#include <'):
     assert name not in native, name

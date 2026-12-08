@@ -1,5 +1,9 @@
 # START HERE — EstudioAudio
 
+## Candidato compacto — 2026-12-02 (branch de revisão)
+
+[Manual compacto](USER_GUIDE.md) · controles fixos, visualizações opt-in, estudo controlado por grupos e síntese metálica sem perfil vocal. [Recibo de escopo](receipts/COMPACT_WAVELAB_20261202.md). Este sucessor é candidato, não APK aprovado; CI e testes físicos permanecem independentes.
+
 ## Entrada atual — 2026-12-02
 
 [Estado reconciliado V4 e sucessor de design inclusivo](receipts/INCLUSIVE_STUDIO_20261202.md). Baseline comprovada: PR #91 mesclada, main `f077ddaeba1c70fa78cd4bb24e428cd264937bc3`, CI 46851040792, APK d6606c0dd8d22c6102382991717bb92edaef81411f4a6c8eef6d319c4bca9117. Novo design é candidato até CI exata; validação física e acessibilidade assistiva continuam NOT_RUN. Os registros históricos abaixo não são o estado atual.

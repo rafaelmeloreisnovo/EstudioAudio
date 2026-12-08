@@ -1,15 +1,38 @@
-# Guia de uso — EstudioAudio
+# Manual — EstudioAudio / WaveLab
 
-## Comece por aqui
-A tela inicial oferece ações nativas com texto, sem exigir conhecimento de DSP. Escolha Gravar áudio, confirme a captação e autorize o microfone se necessário; após a permissão, toque novamente para iniciar. Parar e guardar original mantém PCM privado. Parar e criar áudio tratado encerra e produz Ogg/Opus na biblioteca de mídia mediante confirmação. Ouça a versão tratada; use Parar som para interromper reprodução ou solicitar cancelamento de teste acústico. Sair da tela solicita encerramento de gravação, narração e teste; o tempo físico de parada de um teste não foi medido. O painel técnico, narração, WaveLab, instrumentos e ferramentas avançadas continuam acessíveis por ações nomeadas. O assistente de pré-voo é opcional.
+## Gravar em três passos
 
-## Privacidade e audição
-Peça autorização antes de captar outras pessoas; menores devem utilizar com responsável. Não utilize fones durante testes acústicos; mantenha distância dos ouvidos, volume baixo e pare diante de desconforto. A amplitude digital não é uma medida de SPL. Não há verificação de idade ou controle parental autenticado. Compartilhamento é explícito e abre outro aplicativo; revise a presença de vozes e metadados. A versão tratada é local à biblioteca do Android, não um envio à internet. O original privado não é automaticamente um arquivo compartilhado. O inventário de rádio é passivo e opcional.
+1. **Configurar sessão** (opcional): marque as observações desejadas.
+2. **REC**: confirme a captação e autorize o microfone, quando solicitado. Após a primeira autorização, toque REC novamente.
+3. **Parar**: encerra e guarda o PCM original privado; o CSV WaveLab existente acompanha a captura.
 
-## WaveLab e instrumentos
-WaveLab experimental: 10 tomadas, dois blocos, silêncio, sham e três frequências. Pré/durante/pós, PCM e sensores; defasagem observacional, não sincronização física. Interromper preserva o que foi concluído; histórico V4 de até 20 estudos com manifesto, oito relatórios CSV, exportação explícita com readback. Manifesto íntegro não significa estudo completo nem certificado.
+Os controles REC, Parar, Ouvir e Parar som ficam fixos acima da área rolável. O espectro permanece na tela principal. Ouvir reproduz o último áudio tratado; Parar som interrompe reprodução/solicita cancelamento acústico. Não há reprodução automática.
 
-## Calibração e evidência
-CAL registra referência e resposta relativa CFR; não é SPL absoluto. A ação de gerar provas + μ∆ registra metadados, hashes, inventário e observações disponíveis; ZIPRAF distingue bytes incluídos de referências. Veja [contrato de release](RELEASE_READINESS.md) e [estado reconciliado](receipts/INCLUSIVE_STUDIO_20261202.md). Testes físicos e acessibilidade assistiva do novo design: NOT_RUN.
+## Níveis de uso
 
-Para tratar depois de guardar, use **Tratar último original guardado**; PCM e recibo são verificados antes do tratamento. O teste acústico e o WaveLab controlado recusam inventários de saída com dispositivos externos/pessoais ou sem alto-falante declarado; é uma política conservadora, não prova de rota real. Alguns aparelhos podem ser bloqueados mesmo com saída interna. Evidências existentes: Downloads/RafaeliaAudio/Evidence; revise antes de compartilhar.
+| Nível | Configuração inicial sugerida |
+|---|---|
+| Simples | Espectro relativo |
+| Intermediário | Espectro e descritores acústicos |
+| Avançado | Acrescenta boca 3D (metáfora do envelope) |
+| Expert / pesquisador | Mesmo perfil inicial, com seleção explícita de movimento e acesso ao estudo controlado em Avançado |
+
+A observação de movimento exige seleção explícita, inicia com REC e termina com a captura. Não existe segunda gravação. Os níveis são presets de visualização, não categorias de precisão ou identidade.
+
+## Avançado
+
+Tratamento do último original, importação, perfil de processamento, entradas e saídas, exportação PCM/CSV, painel técnico, narração, laboratório de timbre, instrumentos, estudo controlado, calibração relativa e provas. A versão tratada Ogg/Opus vai à biblioteca de mídia mediante confirmação; o original permanece privado. Exportação e compartilhamento são explícitos.
+
+## Timbre e voz
+
+O painel exibe a banda de maior amplitude entre seis bandas Goertzel, RMS e pico relativos da mesma janela PCM. Não é estimador F0, reconhecimento de locutor ou classificador de voz. O laboratório WAV continua separado, com descritores de energia e cruzamentos de zero; nenhum perfil de referência é aplicado à síntese. A voz-guia usa somente o sintetizador robótico, com modulação fixa por portadora quadrada de 1 kHz no núcleo C, ganho de 3/4 e estado existente. Percepção de metalização, inteligibilidade e não confusão com voz humana exigem teste físico. Nenhuma clonagem ou deepfake.
+
+## Estudo científico
+
+WaveLab controlado: dez tomadas, dois blocos, silêncio, sham, 250/1000/4000 Hz; pré/durante/pós, PCM e sensores; sensores, energia/temperatura e rádio/GNSS passivos selecionáveis em Configurar estudo. Histórico até 20 estudos e oito CSV com manifesto. Defasagem observacional não é sincronização física; associação não prova causalidade. Dados ausentes permanecem TOKEN_VAZIO. CAL mede referência/resposta relativa CFR, não SPL absoluto. A sobreposição de movimento ao vivo é visual, não um novo relatório conjunto persistido.
+
+## Segurança
+
+Capte outras pessoas apenas com autorização; menores com responsável. Em testes acústicos, retire fones, mantenha volume baixo e distância do ouvido; interrompa diante de desconforto. Inventário de saída conservador pode bloquear aparelhos. Revise metadados e vozes antes de exportar. Nenhum upload automático.
+
+Estado deste sucessor: IMPLEMENTED_UNTESTED até CI exata; dispositivo, acessibilidade assistiva, desempenho e percepção da voz: NOT_RUN. Consulte [registro anterior](receipts/INCLUSIVE_STUDIO_20261202.md).
