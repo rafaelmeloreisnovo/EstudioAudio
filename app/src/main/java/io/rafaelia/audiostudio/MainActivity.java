@@ -228,7 +228,18 @@ public final class MainActivity extends Activity {
         Button study=button("WaveLab · estudo controlado");study.setOnClickListener(v->openIdleModule(ControlledWaveStudyActivity.class));advancedPanel.addView(study);
         Button instruments=button("Instrumentos e sensores");instruments.setOnClickListener(v->openIdleModule(InstrumentSurveyActivity.class));advancedPanel.addView(instruments);
         Button timbre=button("Timbre · analisar WAV autorizado");timbre.setOnClickListener(v->openIdleModule(TimbreLearningLabActivity.class));advancedPanel.addView(timbre);
-        Button discover=button("Recursos e informações");discover.setOnClickListener(v->openIdleModule(StudioDiscoverActivity.class));advancedPanel.addView(discover);
+        Button discover=button("Recursos e informações");
+        discover.setContentDescription("Abrir telas de recursos, confiança e links do EstudioAudio");
+        discover.setMinHeight(dp(52));
+        discover.setOnClickListener(v -> {
+            if (idleModuleBlocked()) {
+                status.setText("STUDIO_DISCOVER_BLOCKED · finalize a sessão de áudio primeiro");
+                return;
+            }
+            guide.stop();
+            startActivity(new Intent(this, StudioDiscoverActivity.class));
+        });
+        advancedPanel.addView(discover);
 
         Button technical=button("Painel técnico");advancedPanel.addView(technical);
         studioWorkspaceView = new StudioWorkspaceView(this);
@@ -275,8 +286,12 @@ public final class MainActivity extends Activity {
         root.addView(box);shell.addView(root,new LinearLayout.LayoutParams(-1,0,1f));refreshReadyState();return shell;
     }
 
+    private boolean idleModuleBlocked() {
+        return recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning||playback.isPlaying();
+    }
+
     private void openIdleModule(Class<?> activity) {
-        if(recorder!=null||processingGate.busy()||calibrationRunning||evidenceRunning||playback.isPlaying()){
+        if(idleModuleBlocked()){
             status.setText("Finalize a sessão atual antes de abrir outro módulo.");return;
         }
         guide.stop();startActivity(new Intent(this,activity));
