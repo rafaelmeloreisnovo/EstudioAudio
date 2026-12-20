@@ -9,7 +9,20 @@ READELF ?= readelf
 CORE_OUT ?= build/freestanding-core
 CORE_SRC := $(wildcard app/src/main/cpp/*_core.c)
 CORE_OBJ := $(patsubst app/src/main/cpp/%.c,$(CORE_OUT)/%.o,$(CORE_SRC))
-CORE_FLAGS := -std=c11 -O2 -ffreestanding -nostdinc -fno-builtin -fno-common \
+# Direct compiler route: no Gradle, SDK, NDK or JNI.
+CORE_PROFILE ?= BASE
+CORE_TARGET ?=
+CORE_OPT_BASE := -O2
+CORE_OPT_SIZE := -Os
+CORE_OPT_COMPACT := -Oz
+ifeq ($(filter $(CORE_PROFILE),BASE SIZE COMPACT),)
+$(error Unsupported CORE_PROFILE=$(CORE_PROFILE))
+endif
+ifneq ($(words $(CORE_PROFILE)),1)
+$(error Select exactly one CORE_PROFILE)
+endif
+CORE_TARGET_FLAGS := $(if $(CORE_TARGET),--target=$(CORE_TARGET))
+CORE_FLAGS := -std=c11 $(CORE_OPT_$(CORE_PROFILE)) $(CORE_TARGET_FLAGS) -ffunction-sections -fdata-sections -ffreestanding -nostdinc -fno-builtin -fno-common \
  -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables \
  -fno-optimize-sibling-calls -Wall -Wextra -Wshadow -Werror -Iapp/src/main/cpp
 .PHONY: all verify test
@@ -20,7 +33,7 @@ $(CORE_OUT)/%.o: app/src/main/cpp/%.c $(wildcard app/src/main/cpp/*.h)
 $(CORE_OUT)/librafaelia-core.a: $(CORE_OBJ)
 	$(AR) rcs $@ $^
 $(CORE_OUT)/rafaelia-core.elf: $(CORE_OBJ)
-	$(CC) -nostdlib -r $^ -o $@
+	$(CC) $(CORE_TARGET_FLAGS) -nostdlib -r $^ -o $@
 verify: $(CORE_OUT)/rafaelia-core.elf
 	@test -z "$$($(NM) -u $<)"
 	@! $(READELF) -d $< | grep -q '(NEEDED)'
