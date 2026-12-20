@@ -1,6 +1,30 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(rafaelia_audio C)
 
+# Experimental profiles; BASE preserves the canonical build.
+# No profile is promoted without exact-ABI differential evidence.
+set(RFA_OPT_PROFILE "BASE" CACHE STRING "Native optimization profile")
+set_property(CACHE RFA_OPT_PROFILE PROPERTY STRINGS BASE SIZE COMPACT FUSION FOLD)
+set(RFA_OPT_FLAGS -O3)
+set(RFA_OPT_LINK_FLAGS "")
+if(RFA_OPT_PROFILE STREQUAL "SIZE")
+    set(RFA_OPT_FLAGS -Os)
+elseif(RFA_OPT_PROFILE STREQUAL "COMPACT")
+    set(RFA_OPT_FLAGS -Oz)
+elseif(RFA_OPT_PROFILE STREQUAL "FUSION" OR RFA_OPT_PROFILE STREQUAL "FOLD")
+    set(RFA_OPT_FLAGS -Os -flto=thin)
+    set(RFA_OPT_LINK_FLAGS -flto=thin)
+    if(RFA_OPT_PROFILE STREQUAL "FOLD")
+        list(APPEND RFA_OPT_LINK_FLAGS -Wl,--icf=safe)
+    endif()
+elseif(NOT RFA_OPT_PROFILE STREQUAL "BASE")
+    message(FATAL_ERROR "Unknown RFA_OPT_PROFILE=${RFA_OPT_PROFILE}")
+endif()
+if(NOT RFA_OPT_PROFILE STREQUAL "BASE" AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "Experimental profiles require Clang")
+endif()
+message(STATUS "RFA_OPT_PROFILE=${RFA_OPT_PROFILE}")
+
 add_library(dsp_core STATIC dsp_core.c)
 add_library(meter_core STATIC meter_core.c)
 add_library(rfa_manifold_core STATIC
@@ -36,7 +60,7 @@ set_target_properties(dsp_core meter_core rfa_manifold_core rfa_verbo_core PROPE
 )
 
 set(RFA_CORE_FLAGS
-    -O3
+    ${RFA_OPT_FLAGS}
     -ffreestanding
     -fno-builtin
     -nostdinc
@@ -61,7 +85,7 @@ target_compile_options(rfa_verbo_core PRIVATE ${RFA_CORE_FLAGS})
 add_library(rafaelia_audio SHARED jni_bridge.c)
 
 target_compile_options(rafaelia_audio PRIVATE
-    -O3
+    ${RFA_OPT_FLAGS}
     -ffunction-sections
     -fdata-sections
     -Wall
@@ -72,6 +96,7 @@ target_compile_options(rafaelia_audio PRIVATE
 target_link_libraries(rafaelia_audio PRIVATE dsp_core meter_core rfa_manifold_core rfa_verbo_core)
 
 target_link_options(rafaelia_audio PRIVATE
+    ${RFA_OPT_LINK_FLAGS}
     -Wl,--as-needed
     -Wl,--gc-sections
     -Wl,--exclude-libs,ALL
