@@ -18,6 +18,12 @@ def envIntOrDefault = { String name, int fallback ->
     return Integer.parseInt(value.trim())
 }
 
+// Opt-in build experiment; default remains the canonical BASE profile.
+def rfaOptProfile = providers.gradleProperty('rfaOptProfile').orElse('BASE').get()
+if (!(rfaOptProfile in ['BASE', 'SIZE', 'COMPACT', 'FUSION', 'FOLD'])) {
+    throw new GradleException("Unknown rfaOptProfile: " + rfaOptProfile)
+}
+
 android {
     namespace 'io.rafaelia.audiostudio'
     compileSdk 36
@@ -47,6 +53,7 @@ android {
         externalNativeBuild {
             cmake {
                 cFlags '-std=c11 -O3'
+                arguments "-DRFA_OPT_PROFILE=${rfaOptProfile}"
             }
         }
     }
