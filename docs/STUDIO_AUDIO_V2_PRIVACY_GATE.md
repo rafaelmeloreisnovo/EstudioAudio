@@ -18,18 +18,20 @@ de dúvida, o sistema deve bloquear.
 
 ## Segurança do código
 
-Obfuscação/R8 reduz engenharia reversa casual, mas não torna um APK impossível
-de analisar. A proteção principal é arquitetural:
+R8/obfuscação pode reduzir engenharia reversa casual, mas o gate autoral atual
+não permite ativá-lo no caminho canônico. Mesmo quando permitido, isso não
+torna um APK impossível de analisar. A proteção principal é arquitetural:
 
 - nenhum segredo, chave de paciente ou mapa de identidade no APK;
 - áudio temporário somente em RAM;
 - nenhum caminho de exportação de áudio na V2;
 - limpeza de buffers e cancelamento de calibração;
-- variante `privacyRelease` com R8 e `shrinkResources`;
+- o caminho canônico preserva o gate autoral que rejeita R8/minificação nesta etapa;
 - resultado local marcado como descritivo, não biométrico e não diagnóstico.
 
-A variante otimizada ainda precisa de build Android e teste físico. Não há claim de
-segurança absoluta, anonimização perfeita ou conformidade regulatória automática.
+A ativação de uma variante otimizada exigiria uma decisão separada do produtor,
+revisão do gate autoral e build Android próprio. Não há claim de segurança
+absoluta, anonimização perfeita ou conformidade regulatória automática.
 
 ## Saúde e imagens
 
