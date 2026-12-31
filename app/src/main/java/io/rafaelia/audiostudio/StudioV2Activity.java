@@ -138,19 +138,13 @@ public final class StudioV2Activity extends Activity {
         calibrate.setOnClickListener(v -> requestCalibration());
         root.addView(calibrate);
 
-        comparison = label(
-                "COMPARAÇÃO: NOT_RUN\n"
-                        + "A calibração continua relativa; ABS_SPL=TOKEN_VAZIO.");
-        root.addView(comparison);
+        comparison = label(\n                "COMPARAÇÃO: NOT_RUN\\n"\n                        + "A calibração continua relativa; ABS_SPL=TOKEN_VAZIO.\\n"\n                        + PrivacyGate.localOnlyBanner());\n        root.addView(comparison);
 
         Button clear = button("Limpar memória V2");
         clear.setOnClickListener(v -> clearPrivateState());
         root.addView(clear);
 
-        status = label(
-                "V2_READY · memória volátil · claim_allowed=false\n"
-                        + "Importe B pelo WhatsApp usando Compartilhar → EstudioAudio V2.");
-        root.addView(status);
+        status = label(\n                "V2_READY · memória volátil · claim_allowed=false\\n"\n                        + PrivacyGate.localOnlyBanner() + "\\n"\n                        + "Importe B pelo WhatsApp usando Compartilhar → EstudioAudio V2.");\n        root.addView(status);
 
         scroll.addView(root);
         return scroll;
@@ -381,7 +375,7 @@ public final class StudioV2Activity extends Activity {
                 + "\nB: " + b.frames + " frames · " + b.sampleRate + " Hz · "
                 + one(b.durationSeconds) + " s"
                 + "\nSTATUS=DESCRIPTIVE_ONLY · RATE_MATCH=" + sameRate
-                + " · TIME_ALIGNMENT=NOT_RUN · BIOMETRIA=NOT_VALIDATED";
+                + " · TIME_ALIGNMENT=NOT_RUN · BIOMETRIA=NOT_VALIDATED\\n"\n                + PrivacyGate.localOnlyBanner();
     }
 
     private void requestCalibration() {
