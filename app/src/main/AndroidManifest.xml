@@ -47,6 +47,24 @@
             android:exported="false"
             android:configChanges="orientation|screenSize" />
 
+        <!-- V2: anonymous in-memory comparison and optional relative calibration. -->
+        <activity
+            android:name=".StudioV2Activity"
+            android:exported="true"
+            android:label="EstudioAudio V2">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Explicit Android Sharesheet target: bounded WAV PCM16, no network access. -->
         <activity
             android:name=".TimbreLearningLabActivity"
