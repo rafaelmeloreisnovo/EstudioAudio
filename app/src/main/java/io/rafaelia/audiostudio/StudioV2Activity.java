@@ -269,6 +269,7 @@ public final class StudioV2Activity extends Activity {
                     REQUEST_AUDIO_PERMISSION);
             return;
         }
+        pendingRecord = false;
         startMemoryCapture();
     }
 
@@ -364,20 +365,23 @@ public final class StudioV2Activity extends Activity {
     }
 
     private String formatComparison(FeatureSummary a, FeatureSummary b) {
-        double bandDistance = spectralDistance(a.bands, b.bands);
+        boolean sameRate = a.sampleRate == b.sampleRate;
         double rmsDelta = Math.abs(a.rmsDb - b.rmsDb);
         double peakDelta = Math.abs(a.peakDb - b.peakDb);
-        double zcrDelta = Math.abs(a.zeroCrossingRate - b.zeroCrossingRate);
         return "COMPARAÇÃO DESCRITIVA · A ↔ B\n"
                 + "rms_delta_db=" + one(rmsDelta)
                 + " · peak_delta_db=" + one(peakDelta)
-                + "\nzcr_delta=" + three(zcrDelta)
-                + " · spectral_distance=" + three(bandDistance)
+                + (sameRate
+                ? "\nzcr_delta=" + three(Math.abs(a.zeroCrossingRate - b.zeroCrossingRate))
+                        + " · spectral_distance=" + three(spectralDistance(a.bands, b.bands))
+                : "\nzcr_delta=TOKEN_VAZIO_RATE_MISMATCH"
+                        + " · spectral_distance=TOKEN_VAZIO_RATE_MISMATCH")
                 + "\nA: " + a.frames + " frames · " + a.sampleRate + " Hz · "
                 + one(a.durationSeconds) + " s"
                 + "\nB: " + b.frames + " frames · " + b.sampleRate + " Hz · "
                 + one(b.durationSeconds) + " s"
-                + "\nSTATUS=DESCRIPTIVE_ONLY · BIOMETRIA=NOT_VALIDATED";
+                + "\nSTATUS=DESCRIPTIVE_ONLY · RATE_MATCH=" + sameRate
+                + " · TIME_ALIGNMENT=NOT_RUN · BIOMETRIA=NOT_VALIDATED";
     }
 
     private void requestCalibration() {
@@ -404,6 +408,7 @@ public final class StudioV2Activity extends Activity {
                     REQUEST_AUDIO_PERMISSION);
             return;
         }
+        pendingCalibration = false;
         runCalibration();
     }
 
