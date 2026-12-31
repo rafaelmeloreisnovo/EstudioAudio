@@ -228,6 +228,7 @@ public final class MainActivity extends Activity {
         Button study=button("WaveLab · estudo controlado");study.setOnClickListener(v->openIdleModule(ControlledWaveStudyActivity.class));advancedPanel.addView(study);
         Button instruments=button("Instrumentos e sensores");instruments.setOnClickListener(v->openIdleModule(InstrumentSurveyActivity.class));advancedPanel.addView(instruments);
         Button timbre=button("Timbre · analisar WAV autorizado");timbre.setOnClickListener(v->openIdleModule(TimbreLearningLabActivity.class));advancedPanel.addView(timbre);
+        Button voiceV2=button("Estúdio V2 · voz anonimizada + calibração");voiceV2.setOnClickListener(v->openIdleModule(StudioV2Activity.class));advancedPanel.addView(voiceV2);
         Button discover=button("Recursos e informações");
         discover.setContentDescription("Abrir telas de recursos, confiança e links do EstudioAudio");
         discover.setMinHeight(dp(52));
