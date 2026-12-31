@@ -82,6 +82,17 @@ android {
             minifyEnabled false
             shrinkResources false
         }
+
+        privacyRelease {
+            // Defense-in-depth only: obfuscation is not a guarantee against reverse engineering.
+            initWith release
+            minifyEnabled true
+            shrinkResources true
+            debuggable false
+            matchingFallbacks = ['release']
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
+        }
     }
 }
 
