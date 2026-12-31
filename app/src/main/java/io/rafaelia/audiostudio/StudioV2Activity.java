@@ -67,7 +67,8 @@ public final class StudioV2Activity extends Activity {
     private boolean contactObservation;
     private boolean pendingRecord;
     private boolean importing;
-    private boolean calibrationRunning;
+    private volatile boolean calibrationRunning;
+    private volatile boolean calibrationCancel;
     private boolean pendingCalibration;
 
     @Override
@@ -86,13 +87,13 @@ public final class StudioV2Activity extends Activity {
         root.setPadding(dp(10), dp(8), dp(10), dp(18));
         root.setBackgroundColor(Color.rgb(8, 13, 18));
 
-        TextView title = label("EstudioAudio V2 · comparação anonimizada");
+        TextView title = label("EstudioAudio V2 · comparação local");
         title.setTextSize(21f);
         title.setTextColor(Color.rgb(238, 246, 250));
         root.addView(title);
 
         root.addView(label(
-                "A e B são aliases locais. O áudio original não é salvo, exportado, "
+                "A e B são aliases locais para minimizar identificação. O áudio original não é salvo, exportado, "
                         + "enviado à internet nem associado a nomes, arquivos ou laudos. "
                         + "A comparação é acústica descritiva; não é reconhecimento de locutor, "
                         + "prova de parentesco ou diagnóstico."));
@@ -211,6 +212,10 @@ public final class StudioV2Activity extends Activity {
             AudioSample result = decoded;
             runOnUiThread(() -> {
                 importing = false;
+                if (isFinishing() || isDestroyed()) {
+                    wipeSample(result);
+                    return;
+                }
                 if (result == null) {
                     status.setText(
                             "INPUT_REJECTED · áudio não decodificável ou acima de 30 s");
@@ -418,6 +423,7 @@ public final class StudioV2Activity extends Activity {
             return;
         }
         calibrationRunning = true;
+        calibrationCancel = false;
         status.setText("CAL_RELATIVE_RUNNING · não é SPL físico");
         new Thread(() -> {
             FileLease lease = new FileLease();
@@ -428,15 +434,15 @@ public final class StudioV2Activity extends Activity {
                 result = RelativeCalibrationEngine.run(
                         this, lease.file, phase -> runOnUiThread(
                                 () -> {
-                                    if (!isFinishing() && !isDestroyed()) {
+                                    if (!calibrationCancel && !isFinishing() && !isDestroyed()) {
                                         status.setText("CAL_" + phase
                                                 + " · ABS_SPL=TOKEN_VAZIO");
                                     }
-                                }));
+                                }), () -> calibrationCancel);
                 long[] ratios = result.powerRatiosQ20();
                 RelativeCalibrationEngine.Result done = result;
                 runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
+                    if (calibrationCancel || isFinishing() || isDestroyed()) return;
                     signalView.setCalibration(ratios);
                     comparison.setText(
                             "CALIBRAÇÃO RELATIVA OBSERVADA\n"
@@ -450,7 +456,7 @@ public final class StudioV2Activity extends Activity {
                 });
             } catch (Exception ignored) {
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
+                    if (!calibrationCancel && !isFinishing() && !isDestroyed()) {
                         status.setText(
                                 "CAL_FAILED_OR_UNAVAILABLE · nenhum claim físico");
                     }
@@ -474,6 +480,7 @@ public final class StudioV2Activity extends Activity {
     }
 
     private void clearPrivateState() {
+        calibrationCancel = true;
         stopMemoryCapture();
         if (bodyProbe != null) {
             bodyProbe.stop();
